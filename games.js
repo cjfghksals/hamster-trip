@@ -2,7 +2,7 @@
 // make(ctx) → { step(dt), left, over, score(i) 화면 점수, text(i) 결과표 글, val(i) 순위를 매기는 값, cue(이름) 시범에서 사건 일으키기 }.  ctx = { S 무대, L 선수들, say(글), buzz(i, ms), time, demo 시범이면 저절로 일어나는 사건을 끈다 }
 import * as THREE from 'three';
 import { R, TOP } from './stage.js';
-import { sfx } from './sfx.js'; import { MAKE2, SCENE2 } from './games2.js'; import { MAKE3, SCENE3 } from './games3.js';
+import { sfx } from './sfx.js'; import { MAKE2, SCENE2 } from './games2.js'; import { MAKE3, SCENE3 } from './games3.js'; import { MAKE4, SCENE4 } from './games4.js'; import { MAKE5, SCENE5 } from './games5.js'; import { MAKE6, SCENE6 } from './games6.js'; import { MAKE7, SCENE7 } from './games7.js';
 export const V = (x, y, z) => new THREE.Vector3(x, y, z), clamp = (x, a = -1, b = 1) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t, rnd = (a = 1, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a), turnTo = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
 export const drop = (S, g) => { S.scene.remove(g); g.traverse(o => { o.geometry?.dispose(); [o.material].flat().forEach(m => m?.dispose()) }) };   // 판마다 만든 물건을 그래픽 메모리에서 지운다
 export function acornMesh() {
@@ -38,7 +38,7 @@ export function push({ S, L, say, buzz, time, demo }) {
     }
     P.forEach((p, i) => {
       p.byT = Math.max(0, p.byT - dt); if (p.out > 0) { p.out -= dt; if (p.out <= 0) { const a = rnd(6.283); Object.assign(p, { out: 0, x: Math.cos(a) * 1.4, z: Math.sin(a) * 1.4, y: TOP + 6, vx: 0, vz: 0, vy: 0, safe: 9, rot: 0, stun: 0, by: -1, ch: 0, hold: false, dash: 0 }) } return }
-      const I = p.l.bot ? brain(p, dt) : p.l.input, air = p.y > TOP + .03, float = p.safe > 1.3; p.stun = Math.max(0, p.stun - dt); p.dash = Math.max(0, p.dash - dt); if (!air && p.safe > 1.3) { p.safe = 1.2; S.puff(V(p.x, TOP, p.z), 10); sfx('bump') } if (p.safe <= 1.3) p.safe = Math.max(0, p.safe - dt);
+      const I = p.l.bot ? brain(p, dt) : p.l.input, air = p.y > TOP + .03, float = p.safe > 1.3; p.stun = Math.max(0, p.stun - dt); p.dash = Math.max(0, p.dash - dt); if (!air && p.safe > 1.3) { p.safe = 1.2; S.puff(V(p.x, TOP, p.z), 10); sfx('land') } if (p.safe <= 1.3) p.safe = Math.max(0, p.safe - dt);
       const free = p.stun <= 0 && !float, m = Math.hypot(I.x, I.y), hold = I.b && free && !air; if (hold) p.ch = Math.min(1.5, p.ch + dt * 1.25);
       if (p.hold && !I.b && free && p.ch > 0) { const k = Math.min(1, p.ch); if (m > .25) p.a = Math.atan2(I.x, I.y); p.pow = k; p.dash = .2 + k * .16; p.vx = Math.sin(p.a) * (6.4 + 6.4 * k); p.vz = Math.cos(p.a) * (6.4 + 6.4 * k); sfx('dash'); S.puff(V(p.x, TOP, p.z), 8 + k * 10, { v: 1.5, add: V(-p.vx * .15, 0, -p.vz * .15) }) } if (!hold) p.ch = 0; p.hold = hold;
       if (!p.dash) { const top = p.hold ? 1.3 : 3.7, k = 1 - Math.exp(-dt * (air ? .9 : p.stun > 0 ? 3.2 : 8)), tx = free ? I.x * top : 0, tz = free ? I.y * top : 0; p.vx += (tx - p.vx) * k; p.vz += (tz - p.vz) * k; if (m > .15 && free) p.a = turnTo(p.a, Math.atan2(I.x, I.y), 1 - Math.exp(-dt * 11)) } if (!p.safe) { p.vx += S.gust.value.x * 7 * dt; p.vz += S.gust.value.y * 7 * dt }
@@ -67,7 +67,7 @@ export function bowl({ S, L, say, buzz, time, demo }) {
     t += dt; const k = t / time, speed = lerp(3.6, 9, k), diff = lerp(2.6, 5.4, k); S.speed = -speed;
     if (t > nextRoot) { nextRoot = t + lerp(5, 2.6, k) * rnd(.85, 1.2); const r = roots.find(r => !r.on); if (r) { r.on = true; r.hit = false; r.z = 9.5; r.g.visible = true } }
     if (t > nextWind) { nextWind = t + rnd(5.5, 8); windT = 1.8; wind = !demo && Math.random() < .5 ? -1 : 1; say(wind < 0 ? '← 돌풍' : '돌풍 →', '#fff6df', 1); sfx('wind') } windT = Math.max(0, windT - dt); const gk = Math.sin(windT / 1.8 * Math.PI) * wind; S.gust.value.set(gk * .8, 0);
-    for (const r of roots) if (r.on) { r.z -= speed * dt; r.g.position.set(0, .06, r.z); if (!r.hit && r.z < .35) { r.hit = true; sfx('bump'); S.shake(.09); P.forEach((p, i) => { if (p.dead) return; p.vy = 2.6; p.om += rnd(.8, 1.6) * (Math.random() < .5 ? -1 : 1) * lerp(.8, 1.7, k); buzz(i, 90); S.puff(V(p.x, .05, 0), 5, { v: 1.2 }) }) } if (r.z < -30) { r.on = false; r.g.visible = false } }
+    for (const r of roots) if (r.on) { r.z -= speed * dt; r.g.position.set(0, .06, r.z); if (!r.hit && r.z < .35) { r.hit = true; sfx('thud'); S.shake(.09); P.forEach((p, i) => { if (p.dead) return; p.vy = 2.6; p.om += rnd(.8, 1.6) * (Math.random() < .5 ? -1 : 1) * lerp(.8, 1.7, k); buzz(i, 90); S.puff(V(p.x, .05, 0), 5, { v: 1.2 }) }) } if (r.z < -30) { r.on = false; r.g.visible = false } }
     P.forEach((p, i) => {
       const H = p.l.h, g = H.group; p.vy -= 13 * dt; p.y = Math.max(0, p.y + p.vy * dt); if (!p.y) p.vy = 0;
       if (!p.dead) {
@@ -85,11 +85,11 @@ export function bowl({ S, L, say, buzz, time, demo }) {
   const val = i => P[i].dead ? P[i].dead - 1000 : P[i].seeds;
   return { step, P, cue(k) { if (k === 'root') nextRoot = t; else nextWind = t }, get left() { return Math.max(0, time - t) }, get over() { const on = P.filter(p => !p.dead).length; return t >= time || !on || on === 1 && n > 1 && t > Math.max(...P.map(p => p.dead)) + 3 }, score: i => P[i].dead ? 0 : P[i].seeds, text: i => P[i].dead ? `${P[i].dead | 0}초` : `${P[i].seeds}알`, val, stop() { P.forEach(p => { p.dish.removeFromParent(); p.ball.material.map.dispose(); p.l.h.group.scale.setScalar(1); p.l.h.group.rotation.set(0, 0, 0) }); bowlG.dispose(); wood.dispose(); drop(S, own); S.speed = 0; S.gust.value.set(0, 0) } };
 }
-export const MAKE = { push, bowl, ...MAKE2, ...MAKE3 };
+export const MAKE = { push, bowl, ...MAKE2, ...MAKE3, ...MAKE4, ...MAKE5, ...MAKE6, ...MAKE7 };
 
 // ==================== 시작 전 시범: 진짜 게임을 대본(net.js 의 GAMES.demo)대로 돌린다 ====================
 export const toward = (p, x, z, k = 1) => { const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz) || 1, m = k * Math.min(1, d); p.l.input.x = dx / d * m; p.l.input.y = dz / d * m };
-const SCENE = { ...SCENE2, ...SCENE3,                                                  // A 가 조종법을 보여 주는 햄스터, B 와 C 는 상대역
+const SCENE = { ...SCENE2, ...SCENE3, ...SCENE4, ...SCENE5, ...SCENE6, ...SCENE7,                                                  // A 가 조종법을 보여 주는 햄스터, B 와 C 는 상대역
   push([A, B, C], k, u, cue, first) {
     if (first) { Object.assign(A, { x: -.6, z: 1.3, a: Math.PI / 2 }); Object.assign(B, { x: 2.9, z: 1.3, a: -Math.PI / 2 }); Object.assign(C, { x: -2.6, z: -1.6, a: .9 }) }
     if (B.out && k < 4) B.out = 1.5; const I = C.l.input; I.b = 0; I.x = I.y = 0;
