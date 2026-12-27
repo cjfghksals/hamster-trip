@@ -66,7 +66,7 @@ setInterval(() => nets.forEach(n => n.check(25000)), 10000);
 // ---------- 직접 연결. 늦게 온 조종은 버리는 편이 나으므로 다시 보내지 않는다 ----------
 const ICE = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
 const settled = pc => new Promise(r => { if (pc.iceGatheringState === 'complete') return r(); pc.onicegatheringstatechange = () => pc.iceGatheringState === 'complete' && r(); setTimeout(r, 1500) });
-const hook = (peer, dc, onData) => { dc.binaryType = 'arraybuffer'; dc.onopen = () => peer.dc = dc; dc.onclose = () => { if (peer.dc === dc) peer.dc = null }; dc.onmessage = e => onData(e.data) };
+const hook = (peer, dc, onData) => { dc.binaryType = 'arraybuffer'; dc.onopen = () => { peer.dc = dc; peer.openAt = Date.now() }; dc.onclose = () => { if (peer.dc === dc) peer.dc = null }; dc.onmessage = e => onData(e.data) };
 async function offer(peer, to, onData) {                            // PC 가 먼저 말을 건다
   peer.pc?.close(); peer.dc = null; peer.asked = Date.now(); const pc = peer.pc = new RTCPeerConnection(ICE), tag = peer.tag = rand(6);
   hook(peer, pc.createDataChannel('s', { ordered: false, maxRetransmits: 0 }), onData); await pc.setLocalDescription(); await settled(pc); if (peer.pc === pc) post(to, { k: 'offer', sdp: pc.localDescription.sdp, tag });
@@ -76,6 +76,10 @@ async function answer(peer, m, me, onData) {                        // 휴대폰
   await pc.setRemoteDescription({ type: 'offer', sdp: m.sdp }); await pc.setLocalDescription(); await settled(pc); if (peer.pc === pc) post('pc', { k: 'answer', id: me, sdp: pc.localDescription.sdp, tag: m.tag });
 }
 async function accept(peer, m) { if (peer.tag === m.tag && peer.pc?.signalingState === 'have-local-offer') await peer.pc.setRemoteDescription({ type: 'answer', sdp: m.sdp }) }
+// 같은 말이 중계 두 곳에서 따로 온다. 번호를 붙여, 늦게 도착한 옛 말이 새 말을 덮어쓰지 못하게 한다
+let mark = Date.now(); const stamp = m => ({ ...m, q: ++mark }), stale = (box, m) => { const k = 'q' + m.k; if (m.q <= (box[k] || 0)) return true; box[k] = m.q; return false };
+// 바깥에서 본 인터넷 주소가 겹치지 않으면 휴대폰과 PC가 서로 다른 망에 있다
+const outside = sdp => new Set([...String(sdp).matchAll(/ (\S+) \d+ typ srflx/g)].map(m => m[1])), apart = (a, b) => { const A = outside(a), B = outside(b); return A.size > 0 && B.size > 0 && ![...A].some(x => B.has(x)) };
 const live = peer => peer.dc?.readyState === 'open';
 // ---------- 화면 조각: 이름은 늘 글자로만 넣는다 ----------
 const h = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.flat().filter(k => k !== null && k !== undefined && k !== false)); return e };
