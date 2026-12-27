@@ -85,7 +85,28 @@ const live = peer => peer.dc?.readyState === 'open';
 const h = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.flat().filter(k => k !== null && k !== undefined && k !== false)); return e };
 const cleanName = s => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, 8) || '손님';
 const HAMS = [['골든', '#e23b3b'], ['정글리안', '#2f7fe0'], ['푸딩', '#8a4fd0'], ['화이트 펄', '#2fae6a'], ['로보로브스키', '#ff8420'], ['블랙', '#ffc52e']];
+// 시범 대본. in(u) = 그 장면이 u초 지났을 때 시범 햄스터의 조종 { x, y 스틱, b 누름, p 볼 부푼 정도, t 기울기 }
+const ease = u => u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u), bump = (u, a, b, c, d) => ease((u - a) / b) - ease((u - c) / d);
 const GAMES = {
-  push: { name: '그루터기 밀어내기', rule: '상대를 그루터기 밖으로 떨어뜨리면 2점, 떨어지면 1점 빠집니다', tip: '왼쪽은 달리기. 단추를 꾹 눌러 볼을 부풀렸다가 떼면 들이받기', sec: 45 },
-  bowl: { name: '공 위의 해바라기씨', rule: '공 위에서 균형을 잡고 그릇의 해바라기씨를 지킵니다', tip: '휴대폰을 좌우로 기울여 균형 잡기', sec: 40 },
+  push: { name: '그루터기 밀어내기', pad: 'pad', sec: 45, demo: [
+    { sec: 3.3, text: '왼쪽을 밀면 그쪽으로 달립니다', in: u => u < 3 ? { x: Math.cos(u * 2.0944), y: -Math.sin(u * 2.0944) } : {} },
+    { sec: 2.2, text: '오른쪽을 꾹 누르면 볼이 부풉니다', in: u => ({ x: u > 1.8 ? 1 : 0, b: u > .4, p: (u - .4) / .8 }) },
+    { sec: 3.6, text: '떼면 들이받습니다\n떨어뜨리면 2점', in: u => ({ x: u < .4 ? 1 : 0 }) },
+    { sec: 6.4, text: '떨어지면 1점을 잃고\n나뭇잎을 타고 돌아옵니다', in: () => ({}) },
+    { sec: 3.8, text: '떨어지는 도토리를 피하세요\n마지막 15초는 돌풍, 점수 두 배', in: u => ({ x: u > .6 && u < 3 ? -.35 : 0 }) }] },
+  bowl: { name: '공 위의 해바라기씨', pad: 'tilt', sec: 40, demo: [
+    { sec: 5.4, text: '햄스터가 기울면\n휴대폰을 반대쪽으로 기울이세요', in: u => ({ t: (u < 2.7 ? -.9 : .9) * bump(u % 2.7, .7, .35, 1.7, .4) }) },
+    { sec: 4, text: '많이 기울면 씨가 쏟아집니다\n가장 많이 남기면 이깁니다', in: u => ({ t: -.2 * Math.sin(u * 3) }) },
+    { sec: 4.6, text: '나무뿌리와 옆바람을 조심하세요\n넘어지면 끝납니다', in: u => ({ t: -bump(u, 1, .35, 2.2, .5) }) }] },
 };
+const cut = (q, T) => { T %= q.reduce((a, c) => a + c.sec, 0); let k = 0; while (T >= q[k].sec) T -= q[k++].sec; return [k, T] };   // 시범이 T초 지났을 때의 장면 번호와 그 장면에서 지난 시간
+function hand(pad) {                                               // 휴대폰을 쥔 손. show(조종) 으로 움직인다
+  const d = h('div', 'hand'), thumb = c => `<g class="${c}"><path d="M-10 0a10 11 0 0 1 20 0q0 14 6 24l9 110h-50l9-110q6-10 6-24z" fill="#fff6df" stroke="#0c1f12" stroke-width="2.5"/><path d="M-5.5 -2a5.5 6 0 0 1 11 0v4a5.5 4 0 0 1-11 0z" fill="#f1cfae"/></g>`;
+  d.innerHTML = `<svg viewBox="-130 -78 260 158" aria-hidden="true"><g class="ph"><rect x="-106" y="-56" width="212" height="112" rx="15" fill="#050a06" stroke="#8a9a80" stroke-width="3"/><rect x="-97" y="-48" width="194" height="96" rx="8" fill="#1d4228"/>${pad === 'pad'
+    ? '<circle cx="-52" cy="4" r="29" fill="#ffffff14" stroke="#ffffff66" stroke-width="2.5"/><circle class="k" cx="-52" cy="4" r="17" fill="var(--c)"/><circle cx="54" cy="4" r="24" fill="var(--c)"/><circle class="p" cx="54" cy="4" r="29" fill="none" stroke="#fff6df" stroke-width="6" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90 54 4)"/>'
+    : '<path class="l" d="M-40 -14l-24 14 24 14z" fill="var(--c)"/><path class="r" d="M40 -14l24 14-24 14z" fill="var(--c)"/><rect x="-26" y="-4" width="52" height="8" rx="4" fill="#fff6df"/>'}${thumb('tl')}${thumb('tr')}</g></svg>`;
+  const at = (c, k, v) => d.querySelector('.' + c)?.setAttribute(k, v); d.show = ({ x = 0, y = 0, b = 0, p = 0, t = 0 }) => {
+    if (pad === 'pad') { const X = x * 17, Y = y * 17, u = b ? 0 : 1; at('k', 'transform', `translate(${X},${Y})`); at('p', 'stroke-dasharray', `${b ? Math.min(1, Math.max(0, p)) * 100 : 0} 100`); at('tl', 'transform', `translate(${-52 + X},${11 + Y}) rotate(28)`); at('tr', 'transform', `translate(${54 + u * 14},${10 + u * 18}) rotate(-28) scale(${b ? .94 : 1.04})`) }
+    else { at('ph', 'transform', `rotate(${t * 26}) scale(.82)`); at('l', 'opacity', t < -.08 ? 1 : .2); at('r', 'opacity', t > .08 ? 1 : .2); at('tl', 'transform', 'translate(-88,14) rotate(24)'); at('tr', 'transform', 'translate(88,14) rotate(-24)') }
+  }; d.show({}); return d;
+}

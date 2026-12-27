@@ -1,5 +1,5 @@
 // 미니게임. 물리는 모두 PC 가 계산하고, 휴대폰은 조이스틱과 기울기만 보낸다
-// make(ctx) → { step(dt), left, over, score(i) 화면 점수, text(i) 결과표 글, val(i) 순위를 매기는 값 }.  ctx = { S 무대, L 선수들, say(글), buzz(i, ms), time }
+// make(ctx) → { step(dt), left, over, score(i) 화면 점수, text(i) 결과표 글, val(i) 순위를 매기는 값, cue(이름) 시범에서 사건 일으키기 }.  ctx = { S 무대, L 선수들, say(글), buzz(i, ms), time, demo 시범이면 저절로 일어나는 사건을 끈다 }
 import * as THREE from 'three';
 import { R, TOP } from './stage.js';
 import { sfx } from './sfx.js';
@@ -13,8 +13,8 @@ const seedGeo = () => { const g = new THREE.SphereGeometry(1, 10, 8), p = g.attr
 
 // ==================== 1. 그루터기 밀어내기 ====================
 const HIT = 3.4;                                                     // 볼을 부풀리지 않고 받았을 때 밀리는 속도
-export function push({ S, L, say, buzz, time }) {
-  S.set('stump'); const n = L.length, own = new THREE.Group(); S.scene.add(own); let t = 0, slow = 0, nextNut = 3, nextGust = time - 15, gustT = 0, gustA = 0, warned = false;
+export function push({ S, L, say, buzz, time, demo }) {
+  S.set('stump'); const n = L.length, own = new THREE.Group(); S.scene.add(own); let t = 0, slow = 0, nextNut = demo ? 1e9 : 3, nextGust = time - 15, gustT = 0, gustA = 0, warned = false;
   const P = L.map((l, i) => { const a = i / n * 6.283 + .5; l.h.group.visible = true; l.h.group.scale.setScalar(1); return { l, x: Math.cos(a) * 2.3, z: Math.sin(a) * 2.3, y: TOP, vx: 0, vz: 0, vy: 0, a: Math.atan2(-Math.cos(a), -Math.sin(a)), ch: 0, hold: false, dash: 0, pow: 0, stun: 0, out: 0, safe: 0, rot: 0, by: -1, byT: 0, pts: 0, ko: 0, think: rnd(.5), aim: null, want: rnd(.3, .8), nerve: rnd(.6, 1) } });
   const leaf = P.map(() => { const m = new THREE.Mesh(S.leafG, new THREE.MeshStandardMaterial({ color: '#7fa53a', side: THREE.DoubleSide, roughness: .6 })); m.scale.setScalar(1.25); m.castShadow = true; m.visible = false; own.add(m); return m });
   const nuts = [...Array(5)].map(() => { const m = acornMesh(), s = new THREE.Mesh(new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#1a0d04', transparent: true, opacity: 0, depthWrite: false })); m.visible = false; s.position.y = TOP + .015; own.add(m, s); return { m, s, on: 0 } });
@@ -29,7 +29,7 @@ export function push({ S, L, say, buzz, time }) {
   function step(real) {
     slow = Math.max(0, slow - real); const dt = real * (slow > 0 ? .28 : 1); t += dt; const left = time - t;
     if (left < 15 && !warned) { warned = true; say('돌풍! 점수 두 배', '#ffc52e', 1.6) }
-    if (warned && t > nextGust) { nextGust = t + 4; gustT = 2.3; gustA = rnd(6.283); sfx('wind') } gustT = Math.max(0, gustT - dt); const gk = Math.sin(clamp(gustT / 2.3, 0, 1) * Math.PI); S.gust.value.set(Math.cos(gustA) * gk, Math.sin(gustA) * gk);
+    if (warned && t > nextGust) { nextGust = t + 4; gustT = 2.3; gustA = demo ? 0 : rnd(6.283); sfx('wind') } gustT = Math.max(0, gustT - dt); const gk = Math.sin(clamp(gustT / 2.3, 0, 1) * Math.PI); S.gust.value.set(Math.cos(gustA) * gk, Math.sin(gustA) * gk);
     if (t > nextNut) { nextNut = t + lerp(2.6, 1, t / time) * rnd(.7, 1.3); const a = nuts.find(a => !a.on), q = P.filter(alive)[rnd(P.filter(alive).length) | 0]; if (a && q) Object.assign(a, { on: 1, T: 0, x: clamp(q.x + rnd(-1, 1), -R + 1, R - 1), z: clamp(q.z + rnd(-1, 1), -R + 1, R - 1), y: 10, vy: 0 }) }
     for (const a of nuts) {
       if (a.on === 1) { a.T += dt; const k = clamp(a.T / 1.05, 0, 1); a.s.position.x = a.x; a.s.position.z = a.z; a.s.scale.setScalar(.25 + k * .55); a.s.material.opacity = .12 + k * .4; a.m.visible = a.T > .5; a.y = lerp(10, TOP + .4, clamp((a.T - .5) / .55, 0, 1) ** 1.6); a.m.position.set(a.x, a.y, a.z); a.m.rotation.set(a.T * 5, 0, a.T * 3);
@@ -52,12 +52,12 @@ export function push({ S, L, say, buzz, time }) {
     let mx = 0, mz = 0, c = 0, sp = 1.6; for (const p of P) if (alive(p) && p.y < TOP + 3) { mx += p.x; mz += p.z; c++ } mx /= c || 1; mz /= c || 1; for (const p of P) if (alive(p)) sp = Math.max(sp, Math.hypot(p.x - mx, (p.z - mz) * 1.2)); const wide = S.cam.aspect < 1.4 ? 1.4 / S.cam.aspect : 1, D = (4.9 + sp * 1.45) * wide; S.goal.t.set(mx * .7, TOP + .15, mz * .55 + .2); S.goal.p.set(mx * .55 + Math.sin(t * .25) * .8, TOP + D * .56, mz * .4 + D * .95);
     P.forEach((p, i) => { const g = p.l.h.group, sp = Math.hypot(p.vx, p.vz), air = p.y > TOP + .05, f = p.safe > 1.3; g.visible = !p.out && (p.safe > 1.3 || !p.safe || t * 12 % 1 < .7); g.position.set(p.x, p.y, p.z); g.rotation.set(p.rot * .9, p.a, p.stun > 0 && !f ? Math.sin(t * 30) * .12 : 0); const sq = p.hold ? Math.min(1, p.ch) : 0; g.scale.set(1 + sq * .1, 1 - sq * .16, p.dash > 0 ? 1.16 : 1 + sq * .04); p.l.h.cheeks = lerp(p.l.h.cheeks, p.hold ? Math.min(1, p.ch) * 1.5 : 0, .3); if (p.hold && p.ch > 1) g.position.x += Math.sin(t * 70) * .015; p.l.h.update(dt, { speed: p.dash > 0 ? 3 : Math.min(2, sp * .55), air: air && !f, wild: p.rot || (p.stun > .15 && !f) ? 1 : 0, armsUp: f ? 1 : 0 }); if (sp > 2.4 && !air && Math.random() < dt * 14) S.puff(V(p.x, TOP, p.z), 1, { v: .4, s: .22 }); leaf[i].visible = f && !p.out; leaf[i].position.set(p.x, p.y + 1.32, p.z); leaf[i].rotation.set(Math.sin(t * 3) * .15, p.a + .6, Math.PI + Math.cos(t * 2.3) * .15) });
   }
-  return { step, P, get left() { return Math.max(0, time - t) }, get over() { return t >= time }, score: i => P[i].pts, text: i => P[i].pts + '점', val: i => P[i].pts * 100 + P[i].ko, stop() { drop(S, own); S.gust.value.set(0, 0) } };
+  return { step, P, cue(k) { if (k === 'nut') nextNut = t; else { warned = true; nextGust = t } }, get left() { return Math.max(0, time - t) }, get over() { return t >= time }, score: i => P[i].pts, text: i => P[i].pts + '점', val: i => P[i].pts * 100 + P[i].ko, stop() { drop(S, own); S.gust.value.set(0, 0) } };
 }
 
 // ==================== 2. 공 위의 해바라기씨 (기울여서 균형 잡기) ====================
-export function bowl({ S, L, say, buzz, time }) {
-  S.set('path'); const n = L.length, own = new THREE.Group(), N = 24, rB = .6, gap = Math.min(1.75, 8.4 / n), sg = seedGeo(), sm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .5 }), wood = new THREE.MeshPhysicalMaterial({ map: S.wood.map, color: '#c9925a', roughness: .5, clearcoat: .2, side: THREE.DoubleSide }); S.scene.add(own); let t = 0, nextRoot = 4, wind = 0, windT = 0, nextWind = 12;
+export function bowl({ S, L, say, buzz, time, demo }) {
+  S.set('path'); const n = L.length, own = new THREE.Group(), N = 24, rB = .6, gap = Math.min(1.75, 8.4 / n), sg = seedGeo(), sm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .5 }), wood = new THREE.MeshPhysicalMaterial({ map: S.wood.map, color: '#c9925a', roughness: .5, clearcoat: .2, side: THREE.DoubleSide }); S.scene.add(own); let t = 0, nextRoot = demo ? 1e9 : 4, wind = 0, windT = 0, nextWind = demo ? 1e9 : 12;
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), one = V(1, 1, 1), loose = new THREE.InstancedMesh(sg, sm, 200), bits = [...Array(200)].map(() => ({ life: 0 })); loose.castShadow = true; loose.frustumCulled = false; own.add(loose); let bi = 0;
   const bowlG = new THREE.LatheGeometry([[0, 0], [.07, .0], [.08, .01], [.15, .06], [.185, .125], [.175, .125], [.14, .07], [.06, .025], [0, .022]].map(a => new THREE.Vector2(...a)), 40), stripes = c => { const cv = document.createElement('canvas'); cv.width = 512; cv.height = 256; const g = cv.getContext('2d'); g.fillStyle = '#fff4dc'; g.fillRect(0, 0, 512, 256); g.fillStyle = c; for (let i = 0; i < 6; i++) g.fillRect(i * 85.33, 0, 42.6, 256); g.fillRect(0, 0, 512, 26); g.fillRect(0, 230, 512, 26); for (let i = 0; i < 2600; i++) { g.fillStyle = `rgba(60,35,10,${Math.random() * .12})`; g.fillRect(Math.random() * 512, Math.random() * 256, 1 + Math.random() * 8, 1) } const q = new THREE.CanvasTexture(cv); q.colorSpace = THREE.SRGBColorSpace; q.anisotropy = 8; return q };
   const roots = [...Array(3)].map(() => { const g = new THREE.Mesh(new THREE.CylinderGeometry(.16, .2, 9.4, 14, 20), new THREE.MeshStandardMaterial({ ...S.barkT, bumpScale: 5, roughness: 1 })), p = g.geometry.attributes.position; for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) + Math.sin(p.getY(i) * 1.4) * .16); g.geometry.computeVertexNormals(); g.rotation.z = Math.PI / 2; g.castShadow = g.receiveShadow = true; g.visible = false; own.add(g); return { g, on: false } });
@@ -66,7 +66,7 @@ export function bowl({ S, L, say, buzz, time }) {
   function step(dt) {
     t += dt; const k = t / time, speed = lerp(3.6, 9, k), diff = lerp(2.6, 5.4, k); S.speed = -speed;
     if (t > nextRoot) { nextRoot = t + lerp(5, 2.6, k) * rnd(.85, 1.2); const r = roots.find(r => !r.on); if (r) { r.on = true; r.hit = false; r.z = 9.5; r.g.visible = true } }
-    if (t > nextWind) { nextWind = t + rnd(5.5, 8); windT = 1.8; wind = Math.random() < .5 ? -1 : 1; say(wind < 0 ? '← 돌풍' : '돌풍 →', '#fff6df', 1); sfx('wind') } windT = Math.max(0, windT - dt); const gk = Math.sin(windT / 1.8 * Math.PI) * wind; S.gust.value.set(gk * .8, 0);
+    if (t > nextWind) { nextWind = t + rnd(5.5, 8); windT = 1.8; wind = !demo && Math.random() < .5 ? -1 : 1; say(wind < 0 ? '← 돌풍' : '돌풍 →', '#fff6df', 1); sfx('wind') } windT = Math.max(0, windT - dt); const gk = Math.sin(windT / 1.8 * Math.PI) * wind; S.gust.value.set(gk * .8, 0);
     for (const r of roots) if (r.on) { r.z -= speed * dt; r.g.position.set(0, .06, r.z); if (!r.hit && r.z < .35) { r.hit = true; sfx('bump'); S.shake(.09); P.forEach((p, i) => { if (p.dead) return; p.vy = 2.6; p.om += rnd(.8, 1.6) * (Math.random() < .5 ? -1 : 1) * lerp(.8, 1.7, k); buzz(i, 90); S.puff(V(p.x, .05, 0), 5, { v: 1.2 }) }) } if (r.z < -30) { r.on = false; r.g.visible = false } }
     P.forEach((p, i) => {
       const H = p.l.h, g = H.group; p.vy -= 13 * dt; p.y = Math.max(0, p.y + p.vy * dt); if (!p.y) p.vy = 0;
@@ -83,6 +83,28 @@ export function bowl({ S, L, say, buzz, time }) {
     const w = (n - 1) * gap, wide = Math.max(1, 1.5 / S.cam.aspect), D = Math.max(6.6, 3.8 + w * .72) * wide; S.goal.t.set(Math.sin(t * .4) * .3, 1.45, 0); S.goal.p.set(Math.sin(t * .4) * 1.1, 2.1 + Math.sin(t * .3) * .25, D);
   }
   const val = i => P[i].dead ? P[i].dead - 1000 : P[i].seeds;
-  return { step, P, get left() { return Math.max(0, time - t) }, get over() { const on = P.filter(p => !p.dead).length; return t >= time || !on || on === 1 && n > 1 && t > Math.max(...P.map(p => p.dead)) + 3 }, score: i => P[i].dead ? 0 : P[i].seeds, text: i => P[i].dead ? `${P[i].dead | 0}초` : `${P[i].seeds}알`, val, stop() { P.forEach(p => { p.dish.removeFromParent(); p.ball.material.map.dispose(); p.l.h.group.scale.setScalar(1); p.l.h.group.rotation.set(0, 0, 0) }); drop(S, own); S.speed = 0; S.gust.value.set(0, 0) } };
+  return { step, P, cue(k) { if (k === 'root') nextRoot = t; else nextWind = t }, get left() { return Math.max(0, time - t) }, get over() { const on = P.filter(p => !p.dead).length; return t >= time || !on || on === 1 && n > 1 && t > Math.max(...P.map(p => p.dead)) + 3 }, score: i => P[i].dead ? 0 : P[i].seeds, text: i => P[i].dead ? `${P[i].dead | 0}초` : `${P[i].seeds}알`, val, stop() { P.forEach(p => { p.dish.removeFromParent(); p.ball.material.map.dispose(); p.l.h.group.scale.setScalar(1); p.l.h.group.rotation.set(0, 0, 0) }); bowlG.dispose(); wood.dispose(); drop(S, own); S.speed = 0; S.gust.value.set(0, 0) } };
 }
 export const MAKE = { push, bowl };
+
+// ==================== 시작 전 시범: 진짜 게임을 대본(net.js 의 GAMES.demo)대로 돌린다 ====================
+const toward = (p, x, z, k = 1) => { const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz) || 1, m = k * Math.min(1, d); p.l.input.x = dx / d * m; p.l.input.y = dz / d * m };
+const SCENE = {                                                    // A 가 조종법을 보여 주는 햄스터, B 와 C 는 상대역
+  push([A, B, C], k, u, cue, first) {
+    if (first) { Object.assign(A, { x: -.6, z: 1.3, a: Math.PI / 2 }); Object.assign(B, { x: 2.9, z: 1.3, a: -Math.PI / 2 }); Object.assign(C, { x: -2.6, z: -1.6, a: .9 }) }
+    if (B.out && k < 4) B.out = 1.5; const I = C.l.input; I.b = 0; I.x = I.y = 0;
+    if (A.out > .7) A.out = .7; if (k === 2 && u > 1.2) { const near = u > 2.5; toward(C, A.x - (near ? 0 : 3.6), A.z - (near ? 0 : .7)); I.b = near } if (k === 3 && u < .5 && !A.out) { toward(C, A.x, A.z); I.b = u < .25 }
+    if (k === 4) { cue('nut', u > .1); cue('gust', u > .7); if (S0(C) > 2.6) toward(C, 0, 0) }
+  },
+  bowl([A, B], k, u, cue) {
+    const c = u % 2.7, lean = (p, a) => { p.th = a; p.om = 0 }; lean(A, k === 0 ? (u < 2.7 ? .4 : -.4) * bump(c, 0, .8, 1.1, .8) : k === 1 ? .08 * Math.sin(u * 3) : .42 * bump(u, .5, .6, 1.4, .9)); cue('root', k === 1 && u > 2.4); cue('gust', k === 2 && u > .1);
+    if (!B.dead) lean(B, k === 0 ? .06 * Math.sin(u * 2.3) : k === 1 ? .56 * ease(u / .9) + .03 * Math.sin(u * 5) : .56 + .5 * ease((u - .5) / .9));
+  },
+}, S0 = p => Math.hypot(p.x, p.z);
+export function demo(name, ctx) {
+  const q = GAMES[name].demo, L = ctx.L.slice(0, 3).map((l, i) => ({ ...l, bot: name === 'bowl' && i === 2, input: { x: 0, y: 0, b: 0, t: 0 } })); let c = null, k = 0, u = 0, T = 0, fired;
+  const start = () => { c?.stop(); L.forEach(l => l.h.cheeks = 0); c = MAKE[name]({ ...ctx, L, buzz() { }, demo: true }); fired = new Set() }, act = first => { Object.assign(L[0].input, { x: 0, y: 0, b: 0, t: 0 }, q[k].in(u)); SCENE[name](c.P, k, u, (n, ok) => ok && !fired.has(n) && (fired.add(n), c.cue(n)), first) };
+  const look = () => { const { goal, cam } = ctx.S, w = Math.max(1, 1.5 / cam.aspect); if (name === 'push') { goal.t.set(.2, TOP - .55, .3); goal.p.set(.2, TOP + 6.1 * w, 10.4 * w) } else { goal.t.y -= .5; goal.p.z *= 1.25 } };   // 아래쪽 안내판에 가리지 않게 화면을 올려 잡는다
+  start(); act(true); c.step(0); look();
+  return { step(dt) { T += dt; const was = k;[k, u] = cut(q, T); const first = k < was; if (first) start(); act(first); c.step(dt); look() }, get P() { return c.P }, get k() { return k }, get u() { return u }, text: i => c.P[i] ? c.text(i) : '', stop() { c.stop() } };
+}
