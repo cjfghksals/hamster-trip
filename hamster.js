@@ -72,17 +72,20 @@ function furLen(p) {                                               // 자리마�
   let l = .062; l = lerp(l, .03, smooth(.22, .42, p.z)); l = lerp(l, .012, smooth(.46, .57, p.z)); l *= lerp(.8, 1, smooth(.05, .16, p.y)); l *= smooth(.036, .075, eyeGap(p)) * .92 + .08;
   l *= smooth(.008, .03, Math.hypot(p.x, p.y - .342, p.z - .6)); const ax = Math.abs(p.x); return l * smooth(.03, .085, Math.min(Math.hypot(ax - .128, p.y - .035, p.z - .262), Math.hypot(ax - .2, p.y - .0, p.z + .2)));
 }
+// 옷이 덮는 자리: 0보다 크면 옷 안쪽 (가장자리에서 떨어진 거리). 목과 엉덩이 끝에서 끝나고, 앞발은 소매, 뒷다리는 구멍
+const worn = p => { const ax = Math.abs(p.x), leg = (Math.hypot((ax - .215) / .125, (p.y - .12) / .17, (p.z + .235) / .165) - 1) * .13; return Math.min(.235 - (p.y - .3) * .42 - p.z, p.z + .4, p.y - .088, leg) };
 let shape;
 function getShape() {                                              // 모양은 한 번만 만들어 넷이 같이 쓴다
   if (shape) return shape;
-  const { pos, N, idx } = net(body, [-.37, -.07, -.6], [.37, .63, .66], .021), n = pos.length / 3, comb = [], len = [], si = [], sw = [], p = V(), m = V(), t = V();
+  const { pos, N, idx } = net(body, [-.37, -.07, -.6], [.37, .63, .66], .021), n = pos.length / 3, comb = [], len = [], cut = [], si = [], sw = [], p = V(), m = V(), t = V();
   for (let i = 0; i < n; i++) {
     p.fromArray(pos, i * 3); m.fromArray(N, i * 3);
-    t.set(p.x * .5, -.42 + (p.z > .3 ? .32 : 0), p.z > .3 ? -1 : -.85); if (p.z > .42) t.set(p.x * 3, (p.y - .33) * 2.4, -.8); t.addScaledVector(m, -t.dot(m)).normalize(); comb.push(t.x, t.y, t.z); len.push(furLen(p));
+    t.set(p.x * .5, -.42 + (p.z > .3 ? .32 : 0), p.z > .3 ? -1 : -.85); if (p.z > .42) t.set(p.x * 3, (p.y - .33) * 2.4, -.8); t.addScaledVector(m, -t.dot(m)).normalize(); comb.push(t.x, t.y, t.z); cut.push(worn(p)); len.push(furLen(p));
     const w = {}; for (const q of BODY) w[q.b] = Math.max(w[q.b] || 0, Math.exp(-Math.max(q.d(p), -.01) * 34)); const a = Object.entries(w).sort((x, y) => y[1] - x[1]).slice(0, 4), s = a.reduce((x, y) => x + y[1], 0); while (a.length < 4) a.push(['hips', 0]);
     for (const [b, v] of a) { si.push(NAMES.indexOf(b)); sw.push(v / s) }
   }
-  return shape = { pos, N, idx, comb, len, si, sw, n };
+  const cidx = [], cpos = pos.map((v, i) => v + N[i] * lerp(.01, .036, smooth(0, .03, cut[i / 3 | 0]))); for (let i = 0; i < idx.length; i += 3) if (Math.max(cut[idx[i]], cut[idx[i + 1]], cut[idx[i + 2]]) > 0) cidx.push(idx[i], idx[i + 1], idx[i + 2]);
+  return shape = { pos, N, idx, comb, len, tuck: len.map((l, i) => l * smooth(.012, -.006, cut[i])), cut, cidx, cpos, si, sw, n };
 }
 // ---------- 털 가닥 무늬 (이어 붙는 그림): R 가닥 높이, G 가닥마다 다른 수, B·A 뭉치 쪽 방향 ----------
 let strand;
@@ -121,6 +124,14 @@ function furMaterial(layers, look, wind) {
   };
   m.customProgramCacheKey = () => 'fur'; return m;
 }
+// ---------- 옷: 캐릭터 색 니트. 가장자리는 크림색 단 ----------
+function knit(color) {
+  const m = new THREE.MeshStandardMaterial({ color, roughness: .92 }); m.onBeforeCompile = s => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aCut;varying float vCut;varying vec3 vP;').replace('#include <project_vertex>', 'vCut=aCut;vP=position;\n#include <project_vertex>');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vCut;varying vec3 vP;').replace('#include <color_fragment>', `#include <color_fragment>
+      if(vCut<0.)discard;float hem=smoothstep(.026,.022,vCut);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.93,.84,.66),hem);float q=vP.z*330.,w=smoothstep(2.2,.6,fwidth(q)),a=atan(vP.x,vP.y-.28)*26.;diffuseColor.rgb*=mix(.93,.8+.24*abs(sin(q*.5+.9*abs(sin(a)))),w);`);
+  }; m.customProgramCacheKey = () => 'knit'; return m;
+}
 // ---------- 맨살: 발, 귀, 코 ----------
 const skin = (c, more = {}) => new THREE.MeshPhysicalMaterial({ color: c, roughness: .55, clearcoat: .12, clearcoatRoughness: .5, sheen: .5, sheenColor: C('#ffb9a6'), sheenRoughness: .6, ...more });
 let paws;
@@ -153,9 +164,10 @@ export function makeHamster(n, { layers = 30, pack = true } = {}) {
   for (const k of NAMES) { const [p] = BONE[k], w = at(k); B[k].position.copy(p ? w.sub(at(p)) : w); if (p) B[p].add(B[k]) } const rest = Object.fromEntries(NAMES.map(k => [k, B[k].position.clone()]));
   const col = [], naked = [], p = V(), m = V(), pink = C('#d99a8c'); for (let i = 0; i < S.n; i++) { p.fromArray(S.pos, i * 3); m.fromArray(S.N, i * 3); const c = coat(look, n, p, m), e = eyeGap(p); mix(c, C('#1b1210'), 1 - smooth(.04, .052, e)).toArray(col, i * 3); const u = mix(c.clone().lerp(look.root, .3 * (1 - c.g)).multiplyScalar(.7), pink, 1 - smooth(.004, .014, S.len[i])); mix(u, C('#140d0c'), 1 - smooth(.04, .056, e)).toArray(naked, i * 3) }
   const fill = (g, c) => { g.setIndex(S.idx); const f = (k, a, s) => g.setAttribute(k, new THREE.Float32BufferAttribute(a, s)); f('position', S.pos, 3); f('normal', S.N, 3); f('color', c, 3); f('skinWeight', S.sw, 4); g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(S.si, 4)); return f };
-  const g0 = new THREE.BufferGeometry(); fill(g0, naked); const g1 = new THREE.InstancedBufferGeometry(), f1 = fill(g1, col); f1('aComb', S.comb, 3); f1('aLen', S.len, 1); g1.instanceCount = layers;
+  const g0 = new THREE.BufferGeometry(); fill(g0, naked); const g1 = new THREE.InstancedBufferGeometry(), f1 = fill(g1, col); f1('aComb', S.comb, 3); const bare = new THREE.Float32BufferAttribute(S.len, 1), tuck = new THREE.Float32BufferAttribute(S.tuck, 1); g1.instanceCount = layers;
   const wind = { value: V(0, 0, 0) }, base = new THREE.SkinnedMesh(g0, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85 })), fur = new THREE.SkinnedMesh(g1, furMaterial(layers, look, wind));
-  const G = new THREE.Group(); G.scale.set(1.1, 1.04, .88).multiplyScalar(look.size || 1); base.add(B.hips); group.add(G); G.add(base, fur); group.updateMatrixWorld(true); const sk = new THREE.Skeleton(bones); base.bind(sk); fur.bind(sk, base.bindMatrix); base.castShadow = true; base.receiveShadow = fur.receiveShadow = true; base.frustumCulled = fur.frustumCulled = false;
+  const g2 = new THREE.BufferGeometry(); fill(g2, col); g2.setIndex(S.cidx); g2.setAttribute('position', new THREE.Float32BufferAttribute(S.cpos, 3)); g2.setAttribute('aCut', new THREE.Float32BufferAttribute(S.cut, 1)); const wear = new THREE.SkinnedMesh(g2, knit(look.color));
+  const G = new THREE.Group(); G.scale.set(1.1, 1.04, .88).multiplyScalar(look.size || 1); base.add(B.hips); group.add(G); G.add(base, fur, wear); group.updateMatrixWorld(true); const sk = new THREE.Skeleton(bones); base.bind(sk); fur.bind(sk, base.bindMatrix); wear.bind(sk, base.bindMatrix); wear.castShadow = wear.receiveShadow = true; wear.frustumCulled = false; base.castShadow = true; base.receiveShadow = fur.receiveShadow = true; base.frustumCulled = fur.frustumCulled = false;
   const hang = (bone, o, x, y, z) => { const w = at(bone); o.position.set(x - w.x, y - w.y, z - w.z); B[bone].add(o); return o }, mesh = (g, m) => { const o = new THREE.Mesh(g, m); o.castShadow = true; o.receiveShadow = true; return o };
   // 눈: 젖은 검은 구슬
   const wet = new THREE.MeshPhysicalMaterial({ color: '#0a0606', roughness: .12, clearcoat: 1, clearcoatRoughness: .02, envMapIntensity: .8 }), lid = []; for (const s of [1, -1]) { const e = hang('head', mesh(new THREE.SphereGeometry(.0385, 28, 20), wet), s * EYE[0], EYE[1], EYE[2]); e.castShadow = false; lid.push(e) }
@@ -172,7 +184,7 @@ export function makeHamster(n, { layers = 30, pack = true } = {}) {
   const rider = pack ? makeRider(n, look.color) : null; if (rider) { hang('chest', rider.group, 0, .572, -.06); rider.group.rotation.x = -.04 }
   // ---------- 움직임 ----------
   let phase = Math.random() * 6, t = Math.random() * 20, sit = 0, hold = 0, blink = 2, look2 = 0, want = 0, vel = 0;
-  const H = { group, B, fur, base, wind, cheeks: 0, n, rider, whiskers: wl.material, eyes: lid, setLayers(k) { g1.instanceCount = k; fur.material.userData.uN.value = k }, update(dt, { speed = 0, turn = 0, sitting = false, air = false, arms = 0, armsUp = 0, wild = 0 } = {}) {
+  const H = { group, B, fur, dressed: null, dress(on) { if (on === H.dressed) return false; H.dressed = wear.visible = on; g1.setAttribute('aLen', on ? tuck : bare); return true }, base, wind, cheeks: 0, n, rider, whiskers: wl.material, eyes: lid, setLayers(k) { g1.instanceCount = k; fur.material.userData.uN.value = k }, update(dt, { speed = 0, turn = 0, sitting = false, air = false, arms = 0, armsUp = 0, wild = 0 } = {}) {
     t += dt; hold = lerp(hold, arms, 1 - Math.exp(-dt * 8)); vel = lerp(vel, speed, 1 - Math.exp(-dt * 10)); sit = lerp(sit, sitting ? 1 : 0, 1 - Math.exp(-dt * 6)); const run = clamp(vel / 1.2) * (1 - sit * .75), w = 9 + vel * 7; phase += dt * w * (run > .03 ? 1 : 0); if (air) phase += dt * 26;
     const s = Math.sin(phase), c = Math.cos(phase), breathe = Math.sin(t * 11) * .5 + .5, amp = (air ? 1 : run) * .85, up = smooth(0, 1, sit);
     if ((look2 -= dt) < 0) { look2 = .8 + Math.random() * 2.6; want = (Math.random() - .5) * 1.1 * (1 - run) }
@@ -186,5 +198,5 @@ export function makeHamster(n, { layers = 30, pack = true } = {}) {
     if ((blink -= dt) < 0) blink = 2 + Math.random() * 4; const z = blink < .12 ? Math.max(.12, Math.abs(blink - .06) / .06) : 1; lid.forEach(e => e.scale.y = z);
     wind.value.set(Math.sin(t * 2.1) * .05, -.05, -vel * .16); rider?.update(dt, { speed: vel, lean: turn, armsUp, wild }); if (rider) rider.group.rotation.x = -.04 + up * .7;
   } };
-  H.update(0); return H;
+  H.dress(true); H.update(0); return H;
 }
