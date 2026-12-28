@@ -3,9 +3,9 @@
 import * as THREE from 'three';
 const V = (x, y, z) => new THREE.Vector3(x, y, z), clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t;
 let seed = 77; const rnd = (a = 1, b) => { seed = seed * 16807 % 2147483647; const r = seed / 2147483647; return b === undefined ? r * a : a + r * (b - a) };
-export function merge(list) {                                       // [모양, 색] 여러 개를 색이 칠해진 모양 하나로 합친다
+export function merge(list) {                                       // [모양, 색] 여러 개를 색이 칠해진 모양 하나로 합친다. 색을 안 적으면 모양에 칠해진 색을 쓴다
   const at = { position: [], normal: [], color: [] }, c = new THREE.Color();
-  for (const [g0, col] of list) { const g = g0.index ? g0.toNonIndexed() : g0, p = g.attributes.position, n = g.attributes.normal; for (const v of p.array) at.position.push(v); for (const v of n.array) at.normal.push(v); for (let i = 0; i < p.count; i++) { c.set(typeof col === 'function' ? col(p.getX(i), p.getY(i), p.getZ(i)) : col); at.color.push(c.r, c.g, c.b) } }
+  for (const [g0, col] of list) { const g = g0.index ? g0.toNonIndexed() : g0, p = g.attributes.position, n = g.attributes.normal; for (const v of p.array) at.position.push(v); for (const v of n.array) at.normal.push(v); for (let i = 0; i < p.count; i++) { if (!col) c.fromBufferAttribute(g.attributes.color, i); else c.set(typeof col === 'function' ? col(p.getX(i), p.getY(i), p.getZ(i)) : col); at.color.push(c.r, c.g, c.b) } }
   const g = new THREE.BufferGeometry(); for (const k in at) g.setAttribute(k, new THREE.Float32BufferAttribute(at[k], 3)); return g;
 }
 export const crowd = (g, m, n, f) => { const o = new THREE.InstancedMesh(g, m, n), M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(); for (let i = 0; i < n; i++) { const { p, r = [0, 0, 0], s = 1 } = f(i); o.setMatrixAt(i, M.compose(V(...p), q.setFromEuler(e.set(...r)), Array.isArray(s) ? V(...s) : V(s, s, s))) } o.castShadow = o.receiveShadow = true; o.frustumCulled = false; return o };

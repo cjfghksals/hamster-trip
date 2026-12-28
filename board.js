@@ -26,7 +26,7 @@ export const AREA = { start: 'plaza', mid: 'plaza', low: 'plaza', left: 'field',
 export const GAMEAT = { plaza: ['push', 'spin', 'hive', 'rope', 'hockey', 'pecker', 'mochi'], field: ['bowl', 'shower', 'honey', 'scare', 'rodeo', 'choir'], snow: ['roll', 'sled', 'fort', 'tag', 'peak', 'climb', 'march'], tunnel: ['wheel', 'torch', 'cart', 'roof', 'pump', 'stack', 'rails'], beach: ['surf', 'cannon', 'clam', 'squid', 'soak', 'raft', 'wave'], burrow: ['dig', 'tug', 'hide', 'mole', 'nut', 'volley', 'toot'], house: ['chop', 'cat', 'sofa', 'fan', 'robot', 'puzzle', 'icing'] }, DUEL = ['push', 'spin', 'rope', 'wheel', 'dig', 'rodeo', 'climb'];
 const ROUTE = { snow: '산등성이 길', tunnel: '기차 터널', beach: '바닷가 길', burrow: '땅굴', mid: '그루터기 길', house: '사람 집' };
 // ---------- 규칙 숫자 ----------
-export const RULE = { start: 20, key: 20, blue: 3, red: -3, die: 10, prize: { 2: [10, 3], 3: [10, 5, 2], 4: [10, 5, 3, 1], 5: [10, 6, 4, 2, 1], 6: [10, 7, 5, 3, 2, 1] }, team: [8, 2], solo: 12, rest: 6, left: 2, bonus: 2, night: 18, bag: 3, bet: 10, bump: 3, dust: 3, lap: 5 };
+export const RULE = { start: 20, key: 20, blue: 3, red: -3, die: 10, prize: { 2: [8, 3], 3: [8, 5, 2], 4: [8, 5, 3, 1], 5: [8, 6, 4, 2, 1], 6: [8, 7, 5, 3, 2, 1] }, team: [8, 2], solo: 10, rest: 6, left: 2, bonus: 2, night: 18, bag: 3, bet: 10, bump: 3, dust: 3, lap: 5, pipe: 3, aid: 8, aidEach: 2 };
 // who 상대를 고르는 물건, bot 컴퓨터가 쓰고 싶은 정도
 export const ITEMS = {
   wheel: { name: '쳇바퀴', cost: 8, say: '도토리 2개를 굴려 2~20칸 이동' }, gold: { name: '황금 쳇바퀴', cost: 15, say: '도토리 3개를 굴려 3~30칸 이동' }, exact: { name: '맞춤 도토리', cost: 8, say: '1~10칸 중 원하는 만큼 이동' }, gum: { name: '끈끈이 껌', cost: 3, say: '지금 선 칸에 붙임. 지나가던 상대가 거기서 멈춤' }, chili: { name: '고추씨', cost: 4, say: '고른 상대는 다음 차례에 1~3칸만 이동', who: true },
@@ -34,17 +34,20 @@ export const ITEMS = {
 };
 const r = n => Math.random() * n | 0, any = l => l[r(l.length)], sum = l => l.reduce((a, b) => a + b, 0), shuffle = a => { for (let i = a.length; i--;) { const j = r(i + 1); [a[i], a[j]] = [a[j], a[i]] } return a };
 export const rank = P => [...P].sort((a, b) => b.k - a.k || b.c - a.c), before = n => N.findIndex(m => m.next.includes(n));
-export const newTrip = (laps, who) => ({ laps, over: false, round: 0, turn: null, key: any(SPOT.slice(1)), night: null, gum: {}, played: [], P: who.map((w, i) => ({ ...w, i, at: 0, lap: 0, c: RULE.start, k: 0, items: [], slow: false, won: 0, walk: 0, red: 0, got: 0, book: [] })) });   // book: 찍은 도장. SPOT 의 순서 번호, 보너스는 SPOT.length. 길이는 늘 k 와 같다
+export const newTrip = (laps, who) => ({ laps, over: false, round: 0, turn: null, key: any(SPOT.slice(1)), night: null, gum: {}, pipe: [], played: [], P: who.map((w, i) => ({ ...w, i, at: 0, lap: 0, c: RULE.start, k: 0, items: [], slow: false, won: 0, walk: 0, red: 0, got: 0, book: [] })) });   // book: 찍은 도장. SPOT 의 순서 번호, 보너스는 SPOT.length. 길이는 늘 k 와 같다
 // 결승까지 남은 칸. 지름길로 잰다. 다 돌았으면 0
 export const togo = (T, q) => (T.laps - q.lap) * LOOP - (q.at ? LOOP - D[q.at][0] : 0);
+// 파이프: RULE.pipe 라운드마다 무작위 칸 둘에 새로 솟는다. 한쪽은 아무 햄스터의 1~10칸 앞(그래야 가끔이라도 걸린다), 다른 쪽은 멀리 떨어진 칸이다. 한쪽에 멈추면 반대쪽으로 나오고, 지나가다 닿으면 탈지 고른다. 타면 남은 칸은 반대쪽에서 이어 걷는다. 파이프가 선 동안 그 칸의 원래 일은 없고, 타고 가도 바퀴 수는 그대로다
+export const PIPEABLE = [...N.keys()].filter(i => i && N[i].p !== 'tunnel' && ![...SPOT, ...SHOP, MAGPIE].includes(i));
+const newPipe = T => { const L = shuffle(PIPEABLE.filter(i => T.gum[i] === undefined && !T.P.some(q => q.at === i))), o = any(T.P), a = L.find(i => D[o.at][i] <= RULE.die) ?? L[0]; return [a, L.find(b => Math.hypot(N[b].xy[0] - N[a].xy[0], N[b].xy[1] - N[a].xy[1]) > 330)] };
 export const price = T => T.night === 'half' ? RULE.key / 2 : RULE.key, areaOf = q => AREA[N[q.at].p];
 
 // 한 판 전체. io 가 화면과 물음을 맡는다. 모두 기다렸다가(await) 다음으로 간다
-// io: open() round() night(고른 것) turn(q) ask(q, { t 물음, opts [{ t 글, s 설명, off }], bot() 컴퓨터의 답 }) → 번호, roll(q, 숫자들) fly(q) near(q) step(q, 남은 칸) land(q) seeds(q, 증감) spin(q, 제목, 칸들, 번호) act(이름, q, 상대나 값. lap 한 바퀴, goal 결승) game(번호, 선수들, 곳) → { place, team, win, solo } paid(증감들) bonus(제목, 사람들) final(순위)
+// io: open() round() night(고른 것) turn(q) ask(q, { t 물음, opts [{ t 글, s 설명, off }], bot() 컴퓨터의 답 }) → 번호, roll(q, 숫자들) fly(q) near(q) step(q, 남은 칸) land(q) seeds(q, 증감) spin(q, 제목, 칸들, 번호) act(이름, q, 상대나 값. lap 한 바퀴, goal 결승, draw 씨앗 뽑기, pipes 파이프가 솟음, pipe 타고 감, grab 까치가 앞선 햄스터의 씨앗을 뭄, bring 꼴찌에게 가져다줌) game(번호, 선수들, 곳) → { place, team, win, solo } paid(증감들) bonus(제목, 사람들) final(순위)
 export async function play(T, io) {
   const P = T.P, others = q => P.filter(o => o !== q);
   const give = async (q, v, quiet) => { v = Math.max(Math.round(v), -q.c); q.c += v; if (v > 0) q.got += v; if (!quiet && v) await io.seeds(q, v); return v }, take = async (q, o, v) => { v = Math.min(v, o.c); if (v) { await give(o, -v); await give(q, v) } return v };
-  const addItem = async (q, id) => { if (q.items.length < RULE.bag) { q.items.push(id); await io.act('item', q, id) } else { await io.act('full', q); await give(q, 3) } };
+  const addItem = async (q, id, by) => { if (q.items.length < RULE.bag) { q.items.push(id); await io.act('item', q, id, by) } else { await io.act('full', q); await give(q, 3) } };
   const target = async (q, t, list = others(q), cancel) => { const o = [...list.map(o => ({ t: o.name, s: `도장 ${o.k}, 씨앗 ${o.c}`, ham: o.ham })), ...(cancel ? [{ t: '그만두기' }] : [])], best = rank(list)[0], k = await io.ask(q, { t, opts: o, bot: () => r(3) ? list.indexOf(best) : r(list.length) }); return list[k] };
   const moveKey = async () => { T.key = any(SPOT.filter(s => s !== T.key && !P.some(q => q.at === s))) ?? any(SPOT.filter(s => s !== T.key)); await io.act('key') };
   const lap = async q => { q.lap++; if (q.lap >= T.laps) T.over = true; await io.act(q.lap < T.laps ? 'lap' : 'goal', q); await give(q, RULE.lap) }, running = q => q.lap < T.laps;
@@ -63,6 +66,7 @@ export async function play(T, io) {
     const k = await io.ask(q, { t: '까치가 훔쳐다 줍니다', opts: [{ t: '씨앗 훔치기', s: '5알. 5~12알을 물어 옴', id: 'seed' }, { t: '도장 훔치기', s: '40알', id: 'stamp', off: q.c < 40 || !marked.length }, { t: '그냥 가기' }], bot: () => q.c >= 40 && marked.length ? 1 : q.c < price(T) ? 0 : 2 }); if (k > 1) return;
     const o = await target(q, k ? '누구의 도장을 훔칠까요?' : '누구의 씨앗을 훔칠까요?', k ? marked : rich); await give(q, k ? -40 : -5); await io.act('magpie', q, o); if (k) { o.k--; q.k++; q.book.push(...o.book.splice(r(o.book.length), 1)); await io.act('steal', q, o) } else await take(q, o, 5 + r(8));
   }
+  const ride = async (q, end) => { q.at = T.pipe[1 - end]; await io.act('pipe', q, T.pipe[end]) };
   async function item(q, id) {                                       // 쓴 결과를 { dice, fixed, suck } 로 돌려준다. 그만두면 null
     const I = ITEMS[id], drop = () => q.items.splice(q.items.indexOf(id), 1); let o = null, fixed = 0;
     if (I.who) { const L = id === 'rod' ? others(q).filter(o => o.items.length) : others(q); o = await target(q, `${I.name}: 누구에게 쓸까요?`, L, true); if (!o) return null }
@@ -82,14 +86,17 @@ export async function play(T, io) {
       const nx = N[q.at].next; let to = nx[0]; if (nx.length > 1) { const d = nx.map(b => 1 + (b === T.key ? 0 : D[b][T.key])); to = nx[await io.ask(q, { t: '어느 길로 갈까요?', fork: nx, opts: nx.map((b, i) => ({ t: ROUTE[N[b].p], s: `명소까지 ${d[i]}칸` })), bot: () => q.c >= price(T) * .7 ? +(d[1] < d[0]) : +!r(3) })] }
       q.at = to; q.walk++; left--; await io.step(q, left); if (how.suck) for (const o of others(q)) if (o.at === to && o.c) { await io.act('suck', q, o); await take(q, o, 5) }
       if (!to) { await lap(q); if (!running(q)) break }
-      const stop = to === T.key || SHOP.includes(to) || to === MAGPIE; if (to === T.key) await stamp(q); if (SHOP.includes(to)) await shop(q); if (to === MAGPIE) await magpie(q); if (T.gum[to] !== undefined && T.gum[to] !== q.i) { delete T.gum[to]; if (left) { left = 0; await io.act('stuck', q) } } if (left && stop) await io.fly(q);
+      const stop = to === T.key || SHOP.includes(to) || to === MAGPIE; if (to === T.key) await stamp(q); if (SHOP.includes(to)) await shop(q); if (to === MAGPIE) await magpie(q); if (T.gum[to] !== undefined && T.gum[to] !== q.i) { delete T.gum[to]; if (left) { left = 0; await io.act('stuck', q) } } const end = left ? T.pipe.indexOf(to) : -1; if (end >= 0) { const far = [T.pipe[1 - end], to].map(i => D[i][T.key]); if (!await io.ask(q, { t: '파이프를 탈까요?', opts: [{ t: '파이프 타기', s: `나가면 명소까지 ${far[0]}칸`, id: 'pipe' }, { t: '그냥 걷기', s: `여기서 명소까지 ${far[1]}칸` }], bot: () => +(far[0] > far[1]) })) await ride(q, end) } if (left && (stop || end >= 0)) await io.fly(q);
     }
-    await io.land(q); const n = N[q.at], x2 = T.night === 'double' ? 2 : 1, others0 = others(q).filter(o => o.at === q.at);
-    if (n.k === 'B') await give(q, RULE.blue * x2); if (n.k === 'R') { q.red++; await give(q, RULE.red * x2) } if (n.k === 'G') await addItem(q, any(Object.keys(ITEMS))); if (n.k === 'L') { const L = [5, 8, 10], i = r(3); await io.spin(q, '행운 칸', L.map(v => `+${v}알`), i); await give(q, L[i]) } if (n.k === 'V') await owl(q);
+    const end = T.pipe.indexOf(q.at), n = end < 0 ? N[q.at] : { k: 'P' }; if (end < 0) await io.land(q); else await ride(q, end);
+    const x2 = T.night === 'double' ? 2 : 1, others0 = others(q).filter(o => o.at === q.at);
+    if (n.k === 'B') await give(q, RULE.blue * x2); if (n.k === 'R') { q.red++; await give(q, RULE.red * x2) } if (n.k === 'G') await addItem(q, any(Object.keys(ITEMS))); if (n.k === 'L') { const v = any([5, 8, 10]); await io.act('draw', q, v); await give(q, v) } if (n.k === 'V') await owl(q);
     if (n.k === 'E') { if (n.p === 'left') { q.at = 0; await io.act('fling', q) } if (n.p === 'tunnel') { const L = P.filter(o => N[o.at].p === 'tunnel'); await io.act('train', q, L); L.forEach(o => o.at = at.mid[0]); await io.act('arrive', q, L) } if (n.p === 'beach') { const go = 3 + r(6); await io.act('wave', q, go); for (let i = 0; i < go; i++) q.at = N[q.at].next[0]; await io.act('washed', q) } if (n.p === 'house') { await io.act('vacuum', q); const L = P.map(() => 0); for (const o of others(q)) { const v = await give(o, -RULE.dust, true); L[o.i] = v; L[q.i] -= v } await give(q, L[q.i], true); await io.paid(L) } if (n.p === 'burrow') { await io.act('quake', q); await moveKey() } }
     if (n.k === 'D') { const o = await target(q, '누구와 겨룰까요?'), bet = Math.min(RULE.bet, q.c, o.c), id = any(io.games(DUEL)); await io.act('duel', q, o); const R = await io.game(id, [q, o], '대결'), w = R.place[0] === R.place[1] ? null : R.place[0] === 1 ? q : o, l = w === q ? o : q; if (w) { const v = bet >= 3 ? bet : 5; if (bet >= 3) await give(l, -v, true); await give(w, v, true); await io.paid([q, o].map(p => p === w ? v : bet >= 3 ? -v : 0)) } else await io.paid([0, 0]) }
     else if (others0.length && q.at !== 0 && n.k !== 'E') { const o = any(others0), w = await io.bump(q, o); if (w) await take(w, w === q ? o : q, RULE.bump) }
   }
+  // 뒤처진 쪽 돕기: RULE.aidEach 라운드마다 까치가 가장 앞선 햄스터의 씨앗을 꼴찌에게 물어다 준다. 앞선 쪽이 빈털터리면 그다음 햄스터의 것을 문다. 모두 똑같으면 오지 않는다. 해가 질 때는 꼴찌가 민들레 우산을 받는다
+  async function aid() { const L = rank(P), q = L.at(-1), o = L.find(o => o.c); if (!o || o.k === q.k && o.c === q.c) return; const v = Math.min(RULE.aid, o.c); await io.act('grab', q, o); await give(o, -v); await io.act('bring', q, v); await give(q, v) }
   async function round() {
     const seen = {}; P.forEach(q => { const a = areaOf(q); seen[a] = (seen[a] || 0) + 1 }); const all = io.games(Object.values(GAMEAT).flat()); if (all.every(g => T.played.includes(g))) T.played.length = 0;
     const fresh = all.filter(g => !T.played.includes(g)), free = a => fresh.filter(g => GAMEAT[a].includes(g)), done = a => T.played.filter(g => GAMEAT[a].includes(g)).length, area = shuffle(Object.keys(seen)).filter(a => free(a).length).sort((a, b) => done(a) - done(b) || seen[b] - seen[a])[0], id = any(area ? free(area) : fresh), where = Object.keys(GAMEAT).find(a => GAMEAT[a].includes(id)); T.played.push(id); T.turn = null; await io.act('game', null, where);
@@ -98,8 +105,8 @@ export async function play(T, io) {
   }
   await io.open();
   for (T.round = 1; !T.over; T.round++) {
-    if (!T.night && Math.min(...P.map(q => togo(T, q))) <= RULE.night) { const L = ['파랑·빨강 두 배', '도장 반값', '파랑·빨강 두 배'], i = r(3); await io.night(); await io.spin(rank(P).at(-1), '해가 집니다. 결승이 가깝습니다', L, i); T.night = i === 1 ? 'half' : 'double' }
-    await io.round(); for (const q of P) await turn(q); await round();
+    if (!T.night && Math.min(...P.map(q => togo(T, q))) <= RULE.night) { const L = ['파랑·빨강 두 배', '도장 반값', '파랑·빨강 두 배'], i = r(3), q = rank(P).at(-1); await io.night(); await io.spin(q, '해가 집니다. 결승이 가깝습니다', L, i); T.night = i === 1 ? 'half' : 'double'; await addItem(q, 'umbrella', '꼴찌에게 주는 선물') }
+    await io.round(); if (T.round % RULE.pipe === 0) { T.pipe = newPipe(T); await io.act('pipes') } if (T.round % RULE.aidEach === 0) await aid(); for (const q of P) await turn(q); await round();
   }
   T.turn = null; const B = [['won', '미니게임 왕', '번 이김'], ['walk', '가장 많이 걸은 햄스터', '칸'], ['red', '빨간 칸 단골', '번 섬'], ['got', '씨앗 부자', '알 모음']];
   for (const [f, t, u] of shuffle(B).slice(0, RULE.bonus)) { const m = Math.max(...P.map(q => q[f])), w = P.filter(q => q[f] === m); if (!m) continue; w.forEach(q => { q.k++; q.book.push(SPOT.length) }); await io.bonus(t, w, m + u) }
