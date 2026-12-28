@@ -80,7 +80,7 @@ async function accept(peer, m) { if (peer.tag === m.tag && peer.pc?.signalingSta
 let mark = Date.now(); const stamp = m => ({ ...m, q: ++mark }), stale = (box, m) => { const k = 'q' + m.k; if (m.q <= (box[k] || 0)) return true; box[k] = m.q; return false };
 // 바깥에서 본 인터넷 주소가 겹치지 않으면 휴대폰과 PC가 서로 다른 망에 있다
 const outside = sdp => new Set([...String(sdp).matchAll(/ (\S+) \d+ typ srflx/g)].map(m => m[1])), apart = (a, b) => { const A = outside(a), B = outside(b); return A.size > 0 && B.size > 0 && ![...A].some(x => B.has(x)) };
-const live = peer => peer.dc?.readyState === 'open';
+const live = peer => peer.dc?.readyState === 'open' && !/failed|closed/.test(peer.pc?.connectionState);   // 상대가 사라져도 통로는 한동안 열려 있다고 나온다
 // ---------- 화면 조각: 이름은 늘 글자로만 넣는다 ----------
 const h = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.flat().filter(k => k !== null && k !== undefined && k !== false)); return e };
 const cleanName = s => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, 8) || '손님';
@@ -99,7 +99,7 @@ const GAMES = {
   push: { name: '그루터기 밀어내기', pad: 'pad', sec: 45, demo: [
     { sec: 3.3, text: '왼쪽을 밀면 그쪽으로 달립니다', in: u => u < 3 ? { x: Math.cos(u * 2.0944), y: -Math.sin(u * 2.0944) } : {} },
     { sec: 2.2, text: '오른쪽을 꾹 누르면 볼이 부풉니다', in: u => ({ x: u > 1.8 ? 1 : 0, b: u > .4, p: (u - .4) / .8 }) },
-    { sec: 3.6, text: '떼면 들이받습니다\n떨어뜨리면 2점', in: u => ({ x: u < .4 ? 1 : 0 }) },
+    { sec: 3.6, text: '떼면 들이받고 2초 쉽니다\n떨어뜨리면 2점', in: u => ({ x: u < .4 ? 1 : 0 }) },
     { sec: 6.4, text: '떨어지면 1점을 잃고\n나뭇잎을 타고 돌아옵니다', in: () => ({}) },
     { sec: 3.8, text: '떨어지는 도토리를 피하세요\n마지막 15초는 돌풍, 점수 두 배', in: u => ({ x: u > .6 && u < 3 ? -.35 : 0 }) }] },
   bowl: { name: '공 위의 해바라기씨', pad: 'tilt', tip: '좌우로 기울여 균형 잡기', sec: 40, demo: [
@@ -113,7 +113,7 @@ const GAMES = {
     { sec: 2.8, text: '마지막 15초에는 벌집이 두 개입니다', in: u => ({ x: Math.cos(u * 2.1), y: -Math.sin(u * 2.1) }) }] },
   hockey: { zoom: 1.2, name: '도토리 하키', pad: 'pad', mode: 'team', cast: 4, sec: 50, demo: [
     { sec: 3.2, text: '왼쪽을 밀어 달립니다\n바닥이 미끄럽습니다', in: u => ({ x: Math.cos(u * 2), y: -Math.sin(u * 2) }) },
-    { sec: 5, text: '꾹 눌렀다 떼면 세게 들이받습니다\n도토리를 상대 편 구멍에 넣으세요', in: u => ({ x: u > 1.5 && u < 2 ? 1 : 0, b: u > .6 && u < 1.6, p: (u - .6) / .8 }) },
+    { sec: 5, text: '꾹 눌렀다 떼면 세게 들이받고 2초 쉽니다\n도토리를 상대 편 구멍에 넣으세요', in: u => ({ x: u > 1.5 && u < 2 ? 1 : 0, b: u > .6 && u < 1.6, p: (u - .6) / .8 }) },
     { sec: 3.6, text: '마지막 15초에는 도토리가 세 개입니다', in: u => ({ x: u > .8 ? .7 * Math.cos(u * 2) : 0, y: u > .8 ? .7 * Math.sin(u * 2) : 0 }) }] },
   pecker: { zoom: 1.2, name: '딱따구리', pad: 'stick', alone: 'pad', btn: '쪼기', mode: 'solo', role: ['딱따구리를 타고 바닥을 쫍니다', '딱따구리를 피해 달아납니다'], sec: 40, demo: [
     { sec: 4, text: '혼자: 왼쪽을 밀어 겨누고\n오른쪽을 눌러 쫍니다', in: u => ({ x: u > .3 && u < 1.1 ? .5 : 0, b: u > 1.5 && u < 1.8 }) },
@@ -123,7 +123,7 @@ const GAMES = {
   shower: { name: '씨앗 소나기', pad: 'pad', sec: 45, demo: [
     { sec: 3.6, text: '씨앗을 밟으면 볼에 담깁니다\n많이 담으면 느려집니다', in: u => ({ x: u > .4 && u < 2.1 ? .95 : 0 }) },
     { sec: 3.2, text: '내 색깔 굴에 들어가면 저절로 뱉습니다', in: u => u > .3 && u < 1.05 ? { x: -.776, y: -.63 } : {} },
-    { sec: 4, text: '꾹 눌렀다 떼면 들이받습니다\n맞은 햄스터는 씨앗을 쏟습니다', in: u => ({ x: u > 1.3 && u < 1.6 ? 1 : 0, b: u > .4 && u < 1.4, p: (u - .4) / .8 }) },
+    { sec: 4, text: '꾹 눌렀다 떼면 들이받고 2초 쉽니다\n맞은 햄스터는 씨앗을 쏟습니다', in: u => ({ x: u > 1.3 && u < 1.6 ? 1 : 0, b: u > .4 && u < 1.4, p: (u - .4) / .8 }) },
     { sec: 4.4, text: '마지막에 황금 씨앗이 떨어집니다\n굴에 넣으면 10알입니다', in: u => ({ x: u > 1.3 && u < 1.75 ? .8 : 0 }) }] },
   sled: { name: '나뭇잎 썰매', pad: 'tilt', tip: '좌우로 기울여 방향 바꾸기', sec: 45, demo: [
     { sec: 4.2, text: '휴대폰을 기울여 바위와 통나무를 피하세요', in: u => ({ t: -.5 * bump(u, .25, .2, .85, .25) + .5 * bump(u, 2, .2, 2.6, .25) }) },
@@ -195,12 +195,13 @@ const GAMES = {
     { sec: 4.4, text: '마지막에는 뒤에서 물이 차오릅니다\n휩쓸리면 5 m를 잃습니다', in: () => ({ t: 1 }) }] },
   scare: { zoom: 1.12, name: '허수아비가 본다', pad: 'tap', btn: ['휙', '꾹'], tip: ['눌러서 갑자기 돌아보기', '누르는 동안만 달립니다'], mode: 'solo', cast: 4, role: ['허수아비입니다. 움직이는 햄스터를 잡으세요', '허수아비 몰래 다가갑니다'], sec: 50, demo: [
     { sec: 3.8, who: 1, text: '나머지: 누르는 동안만 달립니다', in: u => ({ b: u > .4 && u < 2.4 }) },
-    { sec: 3.4, text: '혼자: 눌러서 갑자기 돌아봅니다\n돌아보기 전에 잠깐 떨립니다', in: u => ({ b: u > .9 && u < 1.2 }) },
+    { sec: 3.4, text: '혼자: 눌러서 갑자기 돌아봅니다\n아주 잠깐 떨린 뒤 바로 돌아봅니다', in: u => ({ b: u > .9 && u < 1.2 }) },
     { sec: 4.2, who: 1, text: '눈이 빨갈 때 움직이면\n까마귀가 처음 자리로 물어 갑니다', in: u => ({ b: u < 2.4 }) },
     { sec: 3.8, who: 1, text: '정해진 수만큼 도착하면\n나머지가 이깁니다', in: () => ({ b: 1 }) }] },
-  cat: { zoom: 1.14, name: '씨앗 도둑과 고양이', pad: 'stick', alone: 'pad', btn: '웅크렸다<br>덮치기', mode: 'solo', cast: 4, role: ['고양이입니다. 씨앗 도둑을 덮치세요', '씨앗을 물고 굴로 달아납니다'], sec: 55, demo: [
+  cat: { zoom: 1.14, name: '씨앗 도둑과 고양이', pad: 'stick', alone: 'pad', flick: true, btn: '웅크렸다<br>덮치기', mode: 'solo', cast: 4, role: ['고양이입니다. 씨앗 도둑을 덮치고 할퀴세요', '씨앗을 물고 굴로 달아납니다'], sec: 55, demo: [
     { sec: 4.4, who: 1, text: '나머지: 가운데 씨앗을 볼에 담아\n굴로 나르세요', in: u => u > 1.5 ? { x: -.98, y: .17 } : {} },
     { sec: 4.2, text: '혼자: 꾹 눌러 웅크렸다가\n떼면 덮칩니다', in: u => ({ x: u > .3 && u < 2 ? 1 : 0, b: u > .8 && u < 1.9, p: (u - .8) / .9 }) },
+    { sec: 3.6, text: '혼자: 단추를 튕기면 할퀴어 씨앗을 흘리게 합니다\n한 번 할퀴면 5초 쉽니다', in: u => u > .95 && u < 1.4 ? { b: 1, f: Math.max(0, (u - 1.1) / .3) } : {} },
     { sec: 3.8, who: 1, text: '많이 담을수록 느려집니다\n맞으면 모두 쏟습니다', in: u => ({ x: u > .3 ? -.9 : 0, y: u > .3 ? .1 : 0 }) },
     { sec: 3.4, who: 1, text: '마지막 13초에는 씨앗이 두 배\n고양이도 빨라집니다', in: () => ({ x: .98, y: .15 }) }] },
   peak: { zoom: 1.1, name: '산꼭대기 눈덩이', pad: 'pad', btn: ['꾹 눌러<br>굴리기', '폴짝'], mode: 'solo', cast: 4, role: ['꼭대기에서 눈덩이를 굴립니다', '눈덩이를 피해 깃발까지 오릅니다'], sec: 50, demo: [
@@ -220,7 +221,7 @@ const GAMES = {
     { sec: 3.8, who: 1, text: '들키면 처음 자리로 굴러갑니다\n마지막에는 손전등이 두 개입니다', in: u => ({ x: u < 1.6 ? .5 : 0 }) }] },
   squid: { zoom: 1.08, name: '문어의 저녁', pad: 'stick', alone: 'pad', btn: '내리치기', mode: 'solo', cast: 4, role: ['문어 다리로 내리칩니다', '다리를 피하고 깨뭅니다'], sec: 45, demo: [
     { sec: 4, text: '혼자: 왼쪽으로 겨누고\n눌러서 다리로 내리칩니다', in: u => ({ x: u > .3 && u < 1 ? .9 : 0, y: u > .3 && u < 1 ? -.2 : 0, b: u > 1.3 && u < 1.6 }) },
-    { sec: 4, who: 1, text: '나머지: 붉은 자국에서 비키세요\n다리 전체가 떨어집니다', in: u => ({ x: u > .7 && u < 1.2 ? 1 : 0 }) },
+    { sec: 4, who: 1, text: '나머지: 붉은 자국에서 비키세요\n다리에 맞으면 바다에 빠집니다', in: u => ({ x: u > .7 && u < 1.2 ? 1 : 0 }) },
     { sec: 4.2, who: 1, text: '떨어진 다리에 닿으면 깨뭅니다\n많이 깨물면 문어가 달아납니다', in: u => ({ x: u > 1.1 && u < 1.7 || u > 2 && u < 2.4 ? -1 : 0 }) },
     { sec: 3.6, text: '마지막 13초에는\n다리가 두 개씩 떨어집니다', in: u => ({ b: u > .8 && u < 1.1 }) }] },
   mole: { zoom: 1.12, name: '두더지와 망치', pad: 'pad', alone: 'pick', btn: '꾹 눌러<br>먹기', mode: 'solo', cast: 4, role: ['망치로 굴을 때립니다', '굴에서 나와 씨앗을 먹습니다'], sec: 45, demo: [
@@ -231,7 +232,7 @@ const GAMES = {
   rodeo: { zoom: 1.1, name: '메뚜기 로데오', pad: 'tilt', tip: '화살표 쪽으로 기울여 버티기', sec: 45, demo: [
     { sec: 4.6, text: '메뚜기가 뛰면 몸이 쏠립니다\n화살표 쪽으로 기울여 버티세요', in: u => ({ t: -.8 * bump(u, .85, .2, 1.4, .25) + .8 * bump(u, 2.4, .2, 2.95, .25) }) },
     { sec: 3.4, text: '똑바로 앉은 채 내려오면 2점\n기울었으면 1점입니다', in: u => ({ t: .8 * bump(u, .85, .2, 1.4, .25) }) },
-    { sec: 4.4, text: '많이 기울면 튕겨 나가고\n3점을 잃습니다', in: () => ({}) },
+    { sec: 4.4, text: '많이 기울면 튕겨 나가 3점을 잃습니다\n다시 타면 잠깐 떨어지지 않습니다', in: () => ({}) },
     { sec: 3.4, text: '마지막 13초에는 공중제비\n점수가 두 배입니다', in: u => ({ t: -.8 * bump(u, .85, .2, 1.4, .25) }) }] },
   climb: { zoom: 1.08, name: '얼음벽 오르기', pad: 'two', tip: '왼쪽과 오른쪽을 번갈아 두드리기', slow: true, sec: 45, demo: [
     { sec: 4.2, text: '왼쪽과 오른쪽을 번갈아 두드려\n얼음벽을 오릅니다', in: u => u > .3 ? { b: (u - .3) % .34 < .17, g: ((u - .3) / .34 | 0) % 2 + 1 } : {} },
@@ -271,7 +272,7 @@ const GAMES = {
     { sec: 4, text: '마지막 13초에는 호두가 튑니다\n빨간 자리만 피하세요', in: u => ({ x: u > .4 && u < .95 ? .9 : 0 }) }] },
   volley: { zoom: 1.08, name: '방귀 버섯 배구', pad: 'pad', btn: '꾹 눌렀다<br>방귀', mode: 'team', cast: 4, sec: 60, demo: [
     { sec: 4.2, text: '버섯 밑으로 가서 꾹 눌렀다 떼면\n방귀로 쳐서 넘깁니다', in: u => ({ x: u > .3 && u < .75 ? .8 : 0, b: u > 1 && u < 1.7, p: (u - 1) / .75 }) },
-    { sec: 3.8, text: '오래 모을수록 세게 날아갑니다\n왼쪽으로 방향을 잡으세요', in: u => ({ x: u > 1.1 && u < 1.6 ? .6 : 0, b: u > .5 && u < 1.5, p: (u - .5) / .75 }) },
+    { sec: 3.8, text: '왼쪽으로 방향을 잡고, 오래 모을수록 세집니다\n한 번 뀌면 1.5초 쉽니다', in: u => ({ x: u > 1.1 && u < 1.6 ? .6 : 0, b: u > .5 && u < 1.5, p: (u - .5) / .75 }) },
     { sec: 3.4, text: '바닥에 떨어지면 터지고\n상대 편이 1점을 얻습니다', in: () => ({}) },
     { sec: 3.4, text: '마지막 15초에는\n버섯이 두 개입니다', in: u => ({ b: u > .4 && u < 1.05, p: (u - .4) / .75 }) }] },
   sofa: { zoom: 1.06, name: '소파 방방', pad: 'pad', btn: '폴짝', sec: 50, demo: [
@@ -291,14 +292,14 @@ const GAMES = {
     { sec: 3.6, text: '세게 들이받으면\n상대가 부스러기를 쏟습니다', in: u => ({ b: u > .4 && u < 2 }) }] },
   flower: { zoom: 1.08, name: '꽃길 땅따먹기', pad: 'pad', mode: 'team', cast: 4, sec: 50, demo: [
     { sec: 4, text: '달리는 길마다 우리 편 꽃이 핍니다\n상대의 꽃도 우리 꽃으로 바뀝니다', in: u => ({ x: u < 2 ? .9 : -.9 * Math.min(1, u - 2), y: u > 1.6 && u < 2.4 ? .7 : 0 }) },
-    { sec: 3.8, text: '꾹 눌렀다 떼면 달려들면서\n꽃길을 넓게 피웁니다', in: u => ({ x: u > 1.2 && u < 1.8 ? 1 : 0, b: u > .5 && u < 1.5, p: (u - .5) / .8 }) },
+    { sec: 3.8, text: '꾹 눌렀다 떼면 달려들면서 꽃길을 넓힙니다\n한 번 쓰면 2초 쉽니다', in: u => ({ x: u > 1.2 && u < 1.8 ? 1 : 0, b: u > .5 && u < 1.5, p: (u - .5) / .8 }) },
     { sec: 3.8, text: '상대 편을 들이받으면\n그 둘레가 모두 우리 꽃이 됩니다', in: u => ({ x: u > 1 && u < 1.7 ? 1 : 0, b: u > .4 && u < 1.4, p: (u - .4) / .8 }) },
     { sec: 4.4, text: '마지막 15초에는 염소가 꽃을 먹습니다\n꽃이 더 많은 편이 이깁니다', in: u => ({ x: u > 2 ? .8 : 0, y: u > 2.2 && u < 3 ? -.6 : 0 }) }] },
   ufo: { zoom: 1.08, name: '비행접시 소동', pad: 'stick', alone: 'pad', btn: '꾹 눌러<br>빛', mode: 'solo', cast: 4, role: ['비행접시로 납치해 별사탕을 지킵니다', '빛을 피해 별사탕을 모읍니다'], sec: 50, demo: [
-    { sec: 4.2, text: '혼자: 왼쪽을 밀어 비행접시를 몰고\n꾹 누르면 빛으로 끌어 올립니다', in: u => ({ x: u > .2 && u < 1.3 ? .9 : 0, b: u > 1.5 && u < 3.8, p: 1 }) },
+    { sec: 4.2, text: '혼자: 왼쪽을 밀어 비행접시를 몰고\n꾹 누르면 둘까지 끌어 올립니다', in: u => ({ x: u > .2 && u < 1.3 ? .9 : 0, b: u > 1.5 && u < 3.8, p: 1 }) },
     { sec: 3.8, who: 1, text: '나머지: 별사탕을 모두 모으면 이깁니다\n동그라미가 다가오면 달아나세요', in: u => ({ x: u > .5 && u < 2.3 ? .85 : 0 }) },
-    { sec: 4.4, who: 1, text: '친구가 끌려가면 빛 속으로 뛰어드세요\n둘이 매달리면 추락해 별사탕을 쏟습니다', in: u => u > .8 && u < 2 ? { x: .97, y: -.22 } : {} },
-    { sec: 4, text: '혼자: 둘이 매달리면 바로 손을 떼세요\n마지막 13초에는 빛이 넓어집니다', in: u => ({ b: u > .3 && u < 1.5, p: 1 }) }] },
+    { sec: 4.4, who: 1, text: '친구가 끌려가면 빛 속으로 뛰어드세요\n셋이 매달리면 추락해 별사탕을 쏟습니다', in: u => u > .8 && u < 2 ? { x: .97, y: -.22 } : {} },
+    { sec: 4, text: '혼자: 셋이 매달리면 바로 손을 떼세요\n마지막 13초에는 빛이 넓어집니다', in: u => ({ b: u > .3 && u < 1.5, p: 1 }) }] },
   puzzle: { name: '얼굴 쿠키 맞추기', pad: 'nine', tip: '조각을 눌러 돌리기', slow: true, sec: 50, demo: [
     { sec: 4.2, text: '얼굴 쿠키의 조각이 돌아가 있습니다\n휴대폰 칸은 쿠키 조각과 같은 자리입니다', in: u => cellAt(u, [[1, 2], [1.8, 4], [2.6, 1], [3.1, 1]]) },
     { sec: 3.6, text: '누를 때마다 조각이 오른쪽으로 돕니다\n모두 똑바로 세우면 1점입니다', in: u => cellAt(u, [[.9, 4], [1.6, 4]]) },
@@ -390,7 +391,7 @@ function hand(pad) {                                               // 휴대폰�
   face.aim = face.tilt.replace(/<rect.*$/, '') + '<circle cx="0" cy="0" r="22" fill="var(--c)"/><circle class="p" r="27" fill="none" stroke="#fff6df" stroke-width="6" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90)"/>'; face.surf = face.tilt;
   d.innerHTML = `<svg viewBox="-130 -78 260 158" aria-hidden="true"><path class="s" d="M-122 -26q-10 26 0 52M122 -26q10 26 0 52" fill="none" stroke="#fff6df" stroke-width="5" stroke-linecap="round" opacity="0"/><g class="ph"><rect x="-106" y="-56" width="212" height="112" rx="15" fill="#050a06" stroke="#8a9a80" stroke-width="3"/><rect x="-97" y="-48" width="194" height="96" rx="8" fill="#1d4228"/>${face[pad]}${thumb('tl')}${thumb('tr')}</g></svg>`;
   const at = (c, k, v) => d.querySelector('.' + c)?.setAttribute(k, v), sides = () => { at('tl', 'transform', 'translate(-88,14) rotate(24)'); at('tr', 'transform', 'translate(88,14) rotate(-24)') }; let gx = 60, gy = 40; d.show = ({ x = 0, y = 0, b = 0, p = 0, t = 0, g = 0, f = 0 }) => {
-    if (pad === 'pad' || pad === 'stick') { const X = x * 17, Y = y * 17, u = b ? 0 : 1; at('k', 'transform', `translate(${X},${Y})`); at('p', 'stroke-dasharray', `${b ? Math.min(1, Math.max(0, p)) * 100 : 0} 100`); at('tl', 'transform', `translate(${-52 + X},${11 + Y}) rotate(28)`); at('tr', 'transform', pad === 'pad' ? `translate(${54 + u * 14},${10 + u * 18}) rotate(-28) scale(${b ? .94 : 1.04})` : 'translate(88,14) rotate(-24)') }
+    if (pad === 'pad' || pad === 'stick') { const X = x * 17, Y = y * 17, u = b ? 0 : 1; at('k', 'transform', `translate(${X},${Y})`); at('p', 'stroke-dasharray', `${b ? Math.min(1, Math.max(0, p)) * 100 : 0} 100`); at('tl', 'transform', `translate(${-52 + X},${11 + Y}) rotate(28)`); at('tr', 'transform', pad === 'pad' ? `translate(${54 + u * 14},${10 + u * 18 - f * 40}) rotate(-28) scale(${b ? .94 : 1.04})` : 'translate(88,14) rotate(-24)') }
     else if (pad === 'rubpad' || pad === 'rub') { const n = performance.now() / 1000, z = Math.sin(n * 24) * t; if (pad === 'rubpad') { const X = x * 17, Y = y * 17; at('k', 'transform', `translate(${X},${Y})`); at('tl', 'transform', `translate(${-52 + X},${11 + Y}) rotate(28)`); at('tr', 'transform', t ? `translate(${54 + z * 24},${12 + z * 8}) rotate(-28)` : 'translate(74,26) rotate(-28)') } else { at('tl', 'transform', 'translate(-88,14) rotate(24)'); at('p', 'opacity', b ? 1 : 0); at('tr', 'transform', t ? `translate(${10 + z * 44},${10 + z * 6}) rotate(-34)` : b ? 'translate(6,4) rotate(-34) scale(.94)' : 'translate(24,22) rotate(-34) scale(1.04)') } }
     else if (pad === 'aim') { at('ph', 'transform', `rotate(${t * 26}) scale(.82)`); at('l', 'opacity', t < -.08 ? 1 : .2); at('r', 'opacity', t > .08 ? 1 : .2); at('p', 'stroke-dasharray', `${b ? Math.min(1, Math.max(0, p)) * 100 : 0} 100`); at('tl', 'transform', 'translate(-88,14) rotate(24)'); at('tr', 'transform', b ? 'translate(5,7) rotate(-34) scale(.94)' : 'translate(24,24) rotate(-34) scale(1.04)') }
     else if (pad === 'surf') { const n = performance.now() / 1000, k = Math.abs(y); at('ph', 'transform', `translate(${Math.sin(n * 34) * 9 * k},${Math.sin(n * 34 + .6) * 4 * k}) rotate(${t * 26 + Math.sin(n * 34) * 7 * k}) scale(.8)`); at('s', 'opacity', k * .9); at('l', 'opacity', t < -.08 ? 1 : .2); at('r', 'opacity', t > .08 ? 1 : .2); sides() }

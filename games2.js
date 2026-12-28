@@ -2,52 +2,54 @@
 // 돌려주는 것은 games.js 와 같다. 더 있는 것: win() 이긴 편 이름, hint(i) 휴대폰에 띄울 말 { t 글, off 못 누르는 굴 }
 // L[i].team 0 또는 1 (편 게임), ctx.solo 혼자인 사람의 번호 (혼자 대 나머지)
 import * as THREE from 'three';
-import { R, TOP } from './stage.js'; import { sfx } from './sfx.js'; import { merge, crowd } from './places.js';
-import { V, clamp, lerp, rnd, turnTo, drop, acornMesh, seedGeo } from './games.js';
+import { R, TOP } from './stage.js'; import { sfx } from './sfx.js'; import { merge, crowd, glow as halo } from './places.js';
+import { V, clamp, lerp, rnd, turnTo, drop, acornMesh, seedGeo, DASH, dial, cool, ready } from './games.js';
 export const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), rad = p => Math.hypot(p.x, p.z), pick = l => l[Math.random() * l.length | 0], unit = (x, z, k = 1) => { const d = Math.hypot(x, z) || 1; return { x: x / d * k, y: z / d * k, b: false } };
 // 볼 곳(x, y, z), 거기서 떨어진 높이 h 와 거리 d. wide = 가운데에서 옆으로 꼭 보여야 하는 폭. 화면이 좁으면 그만큼 물러난다. 아래쪽 점수판만큼 화면을 올려 잡는다
 export const view = (S, x, y, z, h, d, wide = 4.9) => { const c = S.cam, D = Math.hypot(h, d), w = Math.max(1.14, wide / (Math.tan(c.fov * Math.PI / 360) * c.aspect) / D), a = performance.now() / 4000; S.goal.t.set(x, y - D * w * .03, z); S.goal.p.set(x + Math.sin(a) * .4, y + h * w, z + d * w) };
 export const std = (color, more) => new THREE.MeshStandardMaterial({ color, roughness: .8, ...more }), flat = (color, opacity = 1) => new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, depthWrite: opacity === 1 });
 export const mesh = (own, g, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = !m.isMeshBasicMaterial; own.add(o); return o }, disc = (r, k = 40) => new THREE.CircleGeometry(r, k).rotateX(-Math.PI / 2), hoop = (a, b, k = 48) => new THREE.RingGeometry(a, b, k).rotateX(-Math.PI / 2);
-export const glow = (S, own, c, s) => { const o = new THREE.Sprite(new THREE.SpriteMaterial({ map: S.soft, color: c, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false })); o.scale.setScalar(s); own.add(o); return o };
+export const glow = (S, own, c, s) => { const o = halo(S, c, s); own.add(o); return o };
 export const M4 = new THREE.Matrix4(), Q4 = new THREE.Quaternion(), E3 = new THREE.Euler(), put = (o, i, x, y, z, rx = 0, ry = 0, rz = 0, s = 1) => o.setMatrixAt(i, M4.compose(V(x, y, z), Q4.setFromEuler(E3.set(rx, ry, rz)), V(s, s, s)));
 export const swarm = (own, g, m, n) => { const o = new THREE.InstancedMesh(g, m, n); o.frustumCulled = false; o.castShadow = true; own.add(o); return o };
 
 // ==================== 뛰고 들이받는 판의 공통 바탕 ====================
 // o = { y 바닥 높이, low 이보다 낮으면 떨어진 것, start(i) → [x, z], on(x, z) 디딜 곳이 있나, keep(p) 울타리, top 빠르기, grip 클수록 덜 미끄럽다, air 공중에서 방향이 바뀌는 정도, fast(p) 빠르기 배수, dash 들이받기를 쓰나,
-//       brain(p, dt) 컴퓨터 햄스터의 조종, hit(a, b, 세기) a가 b를 들이받음, touch(a, b) 스침, fall(p) 떨어짐, back 돌아오는 데 걸리는 초 }
+//       brain(p, dt) 컴퓨터 햄스터의 조종, hit(a, b, 세기) a가 b를 들이받음, touch(a, b) 스침, fall(p) 떨어짐, back 돌아오는 데 걸리는 초, wet 아래가 물이면 물 높이 (풍덩 빠진다), juice 물이 아닌 것의 색, rest 기술의 쿨타임(초). dash 는 저절로 DASH }
 export const round = r => p => { const d = rad(p); if (d > r) { const x = p.x / d, z = p.z / d, v = p.vx * x + p.vz * z; p.x = x * r; p.z = z * r; if (v > 0) { p.vx -= x * v; p.vz -= z * v } } };
 export function arena({ S, L, buzz }, o) {
-  const own = new THREE.Group(), lm = std('#7fa53a', { side: THREE.DoubleSide, roughness: .6 }); S.scene.add(own); let t = 0;
-  const P = L.map((l, i) => { const [x, z] = o.start(i), leaf = mesh(own, S.leafG, lm), ring = l.tint && mesh(own, hoop(.56, .74), flat(l.tint, .92)); leaf.scale.setScalar(1.25); leaf.visible = false; l.h.group.visible = l.h.rider.group.visible = true; l.h.group.scale.setScalar(1); return { l, i, leaf, ring, x, z, y: o.y, y0: o.y, vx: 0, vz: 0, vy: 0, a: Math.atan2(-x, -z), ch: 0, hold: false, dash: 0, pow: 0, stun: 0, out: 0, safe: 0, rot: 0, gone: false, think: rnd(.4), want: rnd(.3, .8), arms: 0, cheek: 0, size: 1, pts: 0, jit: 0 } });
+  const own = new THREE.Group(), lm = std('#7fa53a', { side: THREE.DoubleSide, roughness: .6 }); S.scene.add(own); let t = 0; const REST = o.rest || (o.dash ? DASH : 0);
+  // 풍덩: 물기둥, 둘레로 튀는 물방울, 퍼지는 물결 세 겹
+  const waves = o.wet === undefined ? [] : [...Array(9)].map(() => { const m = mesh(own, hoop(.86, 1), flat('#eafcff', .8)); if (o.juice) m.material.color.setRGB(...o.juice); m.visible = false; return { m, T: 9 } }), plunge = p => { const y = o.wet, c = o.juice || [1.35, 1.6, 1.75]; S.puff(V(p.x, y, p.z), 36, { c, v: .9, up: 7.6, s: .44, g: 11, life: 1.2, a: .85 }); S.puff(V(p.x, y, p.z), 44, { c, v: 3.6, up: 5, s: .2, g: 11, life: 1, a: .95 }); waves.sort((a, b) => b.T - a.T).slice(0, 3).forEach((w, i) => { w.T = -i * .16; w.m.position.set(p.x, y + .03 + i * .004, p.z) }); sfx('plunge') };
+  const P = L.map((l, i) => { const [x, z] = o.start(i), leaf = mesh(own, S.leafG, lm), ring = l.tint && mesh(own, hoop(.56, .74), flat(l.tint, .92)); leaf.scale.setScalar(1.25); leaf.visible = false; l.h.group.visible = l.h.rider.group.visible = true; l.h.group.scale.setScalar(1); return { l, i, leaf, ring, x, z, y: o.y, y0: o.y, vx: 0, vz: 0, vy: 0, a: Math.atan2(-x, -z), ch: 0, hold: false, dash: 0, pow: 0, stun: 0, out: 0, safe: 0, rot: 0, gone: false, think: rnd(.4), want: rnd(.3, .8), arms: 0, cheek: 0, size: 1, pts: 0, jit: 0, ...REST && { rest: 0, used: 0, dial: dial(own) } } });
   const free = p => !p.off && !p.out && !p.gone && !p.safe;
   const hurt = (p, dx, dz, k, up, stun) => { if (p.off || p.out || p.gone) return; p.vx += dx * k; p.vz += dz * k; p.vy = Math.max(p.vy, up); p.y += .02; p.stun = Math.max(p.stun, stun); p.ch = 0; p.hold = false; p.dash = 0; buzz(p.i, 60 + k * 9) };
   const blow = (p, vx, vz, vy) => { Object.assign(p, { gone: true, vx, vz, vy, stun: 9, ch: 0, hold: false, dash: 0 }); p.y += .05; sfx('squeak'); sfx('fall'); buzz(p.i, 350) };
   function move(dt) {
-    t += dt;
+    t += dt; for (const w of waves) { w.T += dt; w.m.visible = w.T > 0 && w.T < 1.1; w.m.scale.setScalar(.4 + Math.max(0, w.T) * 2.4); w.m.material.opacity = .8 * (1 - w.T / 1.1) }
     for (const p of P) {
-      if (p.off) continue; if (p.out > 0) { if ((p.out -= dt) <= 0) { const [x, z] = o.start(p.i); Object.assign(p, { out: 0, gone: false, x, z, y: o.y + 5.5, vx: 0, vz: 0, vy: 0, safe: 9, rot: 0, stun: 0, ch: 0, hold: false, dash: 0 }) } continue }
+      if (p.off) continue; if (p.out > 0) { if ((p.out -= dt) <= 0) { const [x, z] = o.start(p.i); Object.assign(p, { out: 0, gone: false, x, z, y: o.y + 5.5, vx: 0, vz: 0, vy: 0, safe: 9, rot: 0, stun: 0, ch: 0, hold: false, dash: 0, ...REST && { rest: 0 } }) } continue } if (p.rest) ready(p, dt);
       const I = p.l.bot ? o.brain(p, dt) : p.l.input, air = p.y > o.y + .03, float = p.safe > 1.3; p.stun = Math.max(0, p.stun - dt); p.dash = Math.max(0, p.dash - dt); if (!air && float) { p.safe = 1.1; S.puff(V(p.x, o.y, p.z), 10); sfx('land') } if (p.safe <= 1.3) p.safe = Math.max(0, p.safe - dt);
-      const can = p.stun <= 0 && !float && !p.gone, m = Math.hypot(I.x, I.y), hold = !!(o.dash && I.b && can && !air); if (hold) p.ch = Math.min(1.5, p.ch + dt * 1.25);
-      if (p.hold && !I.b && can && p.ch > 0) { const k = Math.min(1, p.ch); if (m > .25) p.a = Math.atan2(I.x, I.y); p.pow = k; p.dash = .2 + k * .16; p.vx = Math.sin(p.a) * (6 + 5.4 * k); p.vz = Math.cos(p.a) * (6 + 5.4 * k); sfx('dash'); S.puff(V(p.x, o.y, p.z), 8 + k * 10, { v: 1.5, add: V(-p.vx * .15, 0, -p.vz * .15) }) } if (!hold) p.ch = 0; else if (!p.hold) sfx('charge'); p.hold = hold;
+      const can = p.stun <= 0 && !float && !p.gone, m = Math.hypot(I.x, I.y), hold = !!(o.dash && I.b && can && !air && !p.rest); if (hold) p.ch = Math.min(1.5, p.ch + dt * 1.25);
+      if (p.hold && !I.b && can && p.ch > 0) { const k = Math.min(1, p.ch); if (m > .25) p.a = Math.atan2(I.x, I.y); p.pow = k; p.dash = .2 + k * .16; p.rest = REST; p.used++; p.vx = Math.sin(p.a) * (6 + 5.4 * k); p.vz = Math.cos(p.a) * (6 + 5.4 * k); sfx('dash'); S.puff(V(p.x, o.y, p.z), 8 + k * 10, { v: 1.5, add: V(-p.vx * .15, 0, -p.vz * .15) }) } if (!hold) p.ch = 0; else if (!p.hold) sfx('charge'); p.hold = hold;
       if (!p.dash) { const top = (p.hold ? 1.3 : o.top) * (o.fast?.(p) ?? 1), k = 1 - Math.exp(-dt * (p.stun > 0 && !air ? 3.2 : air ? o.air ?? .9 : o.grip)); p.vx += ((can ? I.x * top : 0) - p.vx) * k; p.vz += ((can ? I.y * top : 0) - p.vz) * k; if (m > .15 && can) p.a = turnTo(p.a, Math.atan2(I.x, I.y), 1 - Math.exp(-dt * 11)) }
       p.x += p.vx * dt; p.z += p.vz * dt; if (!p.gone) o.keep?.(p); const on = !p.gone && (o.on?.(p.x, p.z) ?? true); p.vy -= (float ? 2 : 15) * dt; if (float) p.vy = Math.max(p.vy, -3.4); p.y += p.vy * dt; if (on && p.y < o.y && p.y > o.y - .6) { if (p.vy < -3.5) sfx('land', .6); p.y = o.y; p.vy = 0 } if (p.gone || !on && p.y < o.y - .15) p.rot += dt * 9;
-      if (p.y < o.low) { p.out = o.back ?? 1.4; S.puff(V(p.x, o.low + .15, p.z), 26, { c: [.5, .62, .25], v: 3, up: 4, s: .3, g: 7, life: .9 }); sfx('ko'); S.shake(.2); buzz(p.i, 350); o.fall?.(p) }
+      if (p.y < o.low) { p.out = o.back ?? 1.4; if (o.wet !== undefined) plunge(p); else { S.puff(V(p.x, o.low + .15, p.z), 26, { c: [.5, .62, .25], v: 3, up: 4, s: .3, g: 7, life: .9 }); sfx('ko'); S.shake(.2) } buzz(p.i, 350); o.fall?.(p) }
     }
     for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) {
       const a = P[i], b = P[j]; if (!free(a) || !free(b) || Math.abs(a.y - b.y) > .8) continue; const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || .01, w = .92; if (d > w) continue; const nx = dx / d, nz = dz / d, k = (w - d) / 2; a.x -= nx * k; a.z -= nz * k; b.x += nx * k; b.z += nz * k;
-      const A = a.dash > 0 && a.vx * nx + a.vz * nz > 1, B = b.dash > 0 && b.vx * nx + b.vz * nz < -1, slam = (q, v, x, z) => { const u = q.pow; q.vx *= .2; q.vz *= .2; q.dash = 0; hurt(v, x, z, 3 + 4.6 * u, 1.6 + 2 * u, .3 + .35 * u); sfx('hit', .6 + u * .5); sfx('squeak'); S.shake(.05 + u * .12); S.puff(V((a.x + b.x) / 2, o.y + .35, (a.z + b.z) / 2), 10 + u * 12, { c: [1.3, 1.1, .7], v: 3 + u * 2, up: 2.2, s: .2, life: .4 }); o.hit?.(q, v, u) };
+      const A = a.dash > 0 && a.vx * nx + a.vz * nz > 1, B = b.dash > 0 && b.vx * nx + b.vz * nz < -1, slam = (q, v, x, z) => { const u = q.pow; q.vx *= .2; q.vz *= .2; q.dash = 0; hurt(v, x, z, 3 + 4.6 * u, 1.6 + 2 * u, .3 + .35 * u); buzz(q.i, 40 + 60 * u); sfx('hit', .6 + u * .5); sfx('squeak'); S.shake(.05 + u * .12); S.puff(V((a.x + b.x) / 2, o.y + .35, (a.z + b.z) / 2), 10 + u * 12, { c: [1.3, 1.1, .7], v: 3 + u * 2, up: 2.2, s: .2, life: .4 }); o.hit?.(q, v, u) };
       if (A) slam(a, b, nx, nz); if (B) slam(b, a, -nx, -nz); if (!A && !B) { const rv = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz; if (rv < 0) { const m = -rv * .8; a.vx -= nx * m; a.vz -= nz * m; b.vx += nx * m; b.vz += nz * m; if (rv < -2.5) sfx('bump') } } o.touch?.(a, b);
     }
   }
   function pose(dt) {
     for (const p of P) {
-      if (p.off) continue; const H = p.l.h, g = H.group, sp = Math.hypot(p.vx, p.vz), air = p.y > o.y + .05, f = p.safe > 1.3, sq = p.hold ? Math.min(1, p.ch) : 0; g.visible = !p.out && (f || !p.safe || t * 12 % 1 < .7); g.position.set(p.x + (p.ch > 1 ? Math.sin(t * 70) * .015 : 0), p.y, p.z); g.rotation.set(p.rot * .9, p.a, p.stun > 0 && !f ? Math.sin(t * 30) * .12 : 0); g.scale.set(1 + sq * .1, 1 - sq * .16, p.dash > 0 ? 1.16 : 1 + sq * .04).multiplyScalar(p.size);
+      p.dial?.(p.off || p.out || p.gone ? 0 : p.rest / REST, p.x, o.y + .025, p.z); if (p.off) continue; const H = p.l.h, g = H.group, sp = Math.hypot(p.vx, p.vz), air = p.y > o.y + .05, f = p.safe > 1.3, sq = p.hold ? Math.min(1, p.ch) : 0; g.visible = !p.out && (f || !p.safe || t * 12 % 1 < .7); g.position.set(p.x + (p.ch > 1 ? Math.sin(t * 70) * .015 : 0), p.y, p.z); g.rotation.set(p.rot * .9, p.a, p.stun > 0 && !f ? Math.sin(t * 30) * .12 : 0); g.scale.set(1 + sq * .1, 1 - sq * .16, p.dash > 0 ? 1.16 : 1 + sq * .04).multiplyScalar(p.size);
       H.cheeks = lerp(H.cheeks, p.hold ? sq * 1.5 : p.cheek, Math.min(1, dt * 18)); H.update(dt, { speed: p.dash > 0 ? 3 : Math.min(2, sp * .55 + (p.run || 0)), air: air && !f, wild: p.gone || p.rot || (p.stun > .15 && !f) ? 1 : 0, armsUp: f ? 1 : p.arms }); if (!air && sp > .6 && (p.pace = (p.pace || 0) + sp * dt) > 1.15) { p.pace = 0; sfx('step') } if (sp > 2.4 && !air && Math.random() < dt * 14) S.puff(V(p.x, o.y, p.z), 1, { v: .4, s: .22 });
       p.leaf.visible = f && !p.out; p.leaf.position.set(p.x, p.y + 1.32, p.z); p.leaf.rotation.set(Math.sin(t * 3) * .15, p.a + .6, Math.PI + Math.cos(t * 2.3) * .15); if (p.ring) { p.ring.visible = g.visible && !p.gone && p.y < o.y + 1; p.ring.position.set(p.x, o.y + .035, p.z) }
     }
   }
-  return { P, own, free, hurt, blow, move, pose, near: (p, f = free) => P.filter(q => q !== p && f(q)).sort((a, b) => far(a, p) - far(b, p))[0] };
+  return { P, own, free, hurt, blow, move, pose, hint: t => i => cool(P[i], REST, t), near: (p, f = free) => P.filter(q => q !== p && f(q)).sort((a, b) => far(a, p) - far(b, p))[0] };
 }
 
 // ==================== 3. 벌집 돌리기 ====================
@@ -84,7 +86,7 @@ export function hockey(ctx) {
     const rim = [...Array(70)].map((_, i) => i / 70 * 6.283).filter(a => Math.abs(Math.sin(a)) * R > G + .2); own.add(crowd(new THREE.DodecahedronGeometry(.17, 1), std('#b9ad98', { roughness: .95 }), rim.length, i => ({ p: [Math.cos(rim[i]) * (R - .1), TOP + .09, Math.sin(rim[i]) * (R - .1)], r: [i, i * 2, i * 3], s: [1.2 + i % 3 * .15, .85 + i % 4 * .12, 1] }))) }
   const nuts = [0, 1, 2].map(() => { const m = acornMesh(); m.scale.setScalar(1.75); own.add(m); const s = mesh(own, disc(.5), flat('#1a0d04', .45)); return { m, s, on: 0, wait: 1e9, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, by: null } });
   const toss = (a, x = 0, z = rnd(-1, 1)) => Object.assign(a, { on: 1, x, z, y: TOP + 7, vx: 0, vy: -2, vz: 0, wait: 1e9, by: null }); if (!demo) nuts[0].wait = .1;
-  function goal(a) { const w = a.x > 0 ? 0 : 1; pts[w]++; if (a.by) a.by.goals = (a.by.goals || 0) + 1; a.on = 0; a.wait = 1.1; slow = .35; say(`${TEAM[w][0]} 골`, TEAM[w][1], 1.5); sfx('win'); sfx('boom'); sfx('cheer'); S.shake(.28); S.flash(.12); const c = new THREE.Color(TEAM[w][1]), at = V(a.x * .92, TOP + .5, a.z); S.puff(at, 60, { c: [c.r * 1.6, c.g * 1.6, c.b * 1.6], v: 5.5, up: 4, s: .24, g: 7, life: 1, a: 1 }); for (const p of P) { const k = Math.hypot(p.x - a.x, p.z - a.z); if (k < 2.3) A.hurt(p, -Math.sign(a.x) * .9, clamp(p.z - a.z) * .5, 6, 4, .6) } }
+  function goal(a) { const w = a.x > 0 ? 0 : 1; pts[w]++; if (a.by) a.by.goals = (a.by.goals || 0) + 1; a.on = 0; a.wait = 1.1; slow = .35; say(`${TEAM[w][0]} 골`, TEAM[w][1], 1.5); sfx('win'); sfx('boom'); sfx('cheer'); P.forEach(p => buzz(p.i, p.l.team === w ? [60, 50, 60, 50, 60] : 260)); S.shake(.28); S.flash(.12); const c = new THREE.Color(TEAM[w][1]), at = V(a.x * .92, TOP + .5, a.z); S.puff(at, 60, { c: [c.r * 1.6, c.g * 1.6, c.b * 1.6], v: 5.5, up: 4, s: .24, g: 7, life: 1, a: 1 }); for (const p of P) { const k = Math.hypot(p.x - a.x, p.z - a.z); if (k < 2.3) A.hurt(p, -Math.sign(a.x) * .9, clamp(p.z - a.z) * .5, 6, 4, .6) } }
   function brain(p, dt) {
     const side = -home(p), on = nuts.filter(a => a.on === 2); if ((p.think -= dt) < 0) { p.think = rnd(.2, .45); const mates = P.filter(q => q.l.team === p.l.team); p.nut = on.slice().sort((a, b) => far(a, p) - far(b, p))[mates.indexOf(p) % Math.max(1, on.length)] || on[0]; p.guard = on.length < 2 && mates.length > 1 && p.nut && mates.every(q => q === p || far(q, p.nut) <= far(p, p.nut)) } const a = p.nut; if (!a || a.on !== 2) return { ...unit(-side * 1.2 - p.x, p.i % 3 - 1 - p.z, .5), b: false };
     if (p.guard) { const gx = lerp(a.x, -side * R, .55), gz = a.z * .55; if (far(p, a) > 1.8) return { ...unit(gx - p.x, gz - p.z, Math.min(1, Math.hypot(gx - p.x, gz - p.z))), b: false } }
@@ -103,7 +105,7 @@ export function hockey(ctx) {
     }
     A.move(dt); A.pose(dt); view(S, 0, TOP - .1, .35, 6.2, 8.2, 5.2);
   }
-  return { step, P, nuts, toss, get left() { return Math.max(0, time - t) }, get over() { return t >= time && !slow }, score: i => pts[L[i].team], text: i => `${pts[L[i].team]}골`, val: i => pts[L[i].team], win: () => pts[0] === pts[1] ? '무승부' : `${TEAM[pts[0] > pts[1] ? 0 : 1][0]} 승리`, stop() { drop(S, own) } };
+  return { step, P, nuts, toss, hint: A.hint('꾹 눌렀다\n떼기'), get left() { return Math.max(0, time - t) }, get over() { return t >= time && !slow }, score: i => pts[L[i].team], text: i => `${pts[L[i].team]}골`, val: i => pts[L[i].team], win: () => pts[0] === pts[1] ? '무승부' : `${TEAM[pts[0] > pts[1] ? 0 : 1][0]} 승리`, stop() { drop(S, own) } };
 }
 
 // ==================== 6. 딱따구리 (혼자 대 나머지) ====================
@@ -120,7 +122,7 @@ export function pecker(ctx) {
   const tileAt = (x, z, r = sz * .98) => T.find(q => q.st < 2 && Math.abs(q.x - x) < r && Math.abs(q.z - z) < r && Math.hypot(q.x - x, q.z - z) < r), sure = () => T.filter(q => !q.st), around = q => T.filter(o => o !== q && !o.st && far(o, q) < gap * 1.1);
   for (let q = -3; q < 4; q++) for (let r = -3; r < 4; r++) if (Math.abs(q + r) < 4) T.push({ x: gap * (q + r / 2), z: sz * 1.5 * r, st: 0, T: 0, y: 0, vy: 0, rx: rnd(-3, 3), rz: rnd(-3, 3) });
   const spot = i => { const l = sure(), o = l.filter(q => far(q, B.at) > 2 && around(q).length > 1), q = t ? pick(o.length ? o : l) : null; if (q) return [q.x, q.z]; const a = i / L.length * 6.283 + .5; return [Math.cos(a) * 2.2, Math.sin(a) * 2.2] };
-  const B = { at: { x: 0, z: 0 }, x: 0, y: TOP + 3, z: -1, st: 0, T: 0, rest: 1, a: 0, tile: null, n: L[solo].input.n }, A = arena(ctx, { y: TOP, low: .15, top: 3.6, grip: 9, back: 1.3, start: spot, on: (x, z) => !!tileAt(x, z), keep: p => { if (p.y > TOP - .1) round(R - .28)(p) }, brain, fall(p) { sfx('splash'); p.falls = (p.falls || 0) + 1; falls++; P[solo].pts++; say(`${p.l.name} 풍덩 (${falls}/${need})`, p.l.color) } }), P = A.P, own = A.own; P.forEach(p => p.falls = 0);
+  const B = { at: { x: 0, z: 0 }, x: 0, y: TOP + 3, z: -1, st: 0, T: 0, rest: 1, a: 0, tile: null, n: L[solo].input.n }, A = arena(ctx, { y: TOP, low: .15, wet: .3, juice: [1.7, .95, .2], top: 3.6, grip: 9, back: 1.3, start: spot, on: (x, z) => !!tileAt(x, z), keep: p => { if (p.y > TOP - .1) round(R - .28)(p) }, brain, fall(p) { p.falls = (p.falls || 0) + 1; falls++; P[solo].pts++; say(`${p.l.name} 풍덩 (${falls}/${need})`, p.l.color) } }), P = A.P, own = A.own; P.forEach(p => p.falls = 0);
   T.forEach(q => { const g = new THREE.CylinderGeometry(sz * .985, sz * .93, .42, 6).translate(0, -.21, 0), p = g.attributes.position, u = g.attributes.uv, m = g.attributes.normal; for (let i = 0; i < p.count; i++) if (m.getY(i) > .9) u.setXY(i, (p.getX(i) + q.x) / R / 2 + .5, .5 - (p.getZ(i) + q.z) / R / 2); q.m = mesh(own, g, [std('#8a6238', { ...S.barkT, bumpScale: 4 }), std('#fff', { ...S.grain, bumpScale: 3 }), std('#5d4024')], q.x, TOP, q.z) });
   mesh(own, new THREE.CylinderGeometry(R - .04, R - .04, TOP + .1, 80, 1, true), std('#5b3d22', { ...S.barkT, bumpScale: 5, side: THREE.BackSide }), 0, TOP / 2 - .05).castShadow = false; const pond = mesh(own, disc(R - .05, 80), new THREE.MeshPhysicalMaterial({ color: '#c26a08', roughness: .08, clearcoat: 1, emissive: '#7a3200', emissiveIntensity: .5 }), 0, .16); pond.castShadow = false;
   const bird = birdMesh(), mark = mesh(own, new THREE.RingGeometry(.44, .6, 6).rotateX(-Math.PI / 2).rotateY(Math.PI / 6), flat('#ff3b1f', .9)), me = P[solo]; bird.scale.setScalar(.92); own.add(bird); me.off = true; if (me.ring) me.ring.visible = false;
@@ -170,7 +172,7 @@ export function shower(ctx) {
     A.move(dt); A.pose(dt); view(S, 0, 0, .1, 7.4, 8.4, 6.3);
   }
   const golden = () => { Object.assign(gold, { on: 1, who: null, x: 0, z: .3, y: 9, vx: 0, vy: 0, vz: 0 }); say('황금 씨앗! 10알', '#ffc52e', 1.8); sfx('last') };
-  return { step, P, den, golden, seed: (x, z, y = 6) => fresh({ on: 1, x, z, y }), get left() { return Math.max(0, time - t) }, get over() { return t >= time }, score: i => P[i].pts, text: i => P[i].pts + '알', val: i => P[i].pts * 100 + P[i].load, stop() { drop(S, own) } };
+  return { step, P, den, golden, hint: A.hint('꾹 눌렀다\n떼기'), seed: (x, z, y = 6) => fresh({ on: 1, x, z, y }), get left() { return Math.max(0, time - t) }, get over() { return t >= time }, score: i => P[i].pts, text: i => P[i].pts + '알', val: i => P[i].pts * 100 + P[i].load, stop() { drop(S, own) } };
 }
 
 // ==================== 14. 나뭇잎 썰매 ====================
@@ -243,7 +245,7 @@ export function tug(ctx) {
   function lose(s) { over = 2.9; who = s; pts[1 - s]++; sfx('splash'); sfx('boom'); sfx('cheer'); S.shake(.3); S.flash(.1); say(`${TEAM[1 - s][0]} 승`, TEAM[1 - s][1], 1.8); P.forEach(p => { if (p.l.team === s) { p.fall = .001; p.fx = place(p); buzz(p.i, 350) } else p.hop = 1 }) }
   function step(dt) {
     t += dt; const left = time - t; if (left < 11 && !tickle && !demo) { tickle = true; say('지렁이가 간지럼!', '#ffc52e', 1.7); sfx('last'); sfx('squeak') } wig = lerp(wig, tickle ? 1 : .22, dt * 3);
-    if (over > 0) { const b = over; over -= dt; if (b > 1.6 && over <= 1.6) { P.forEach(p => { if (p.fall) S.puff(V(0, .1, .35), 16, { c: [.35, .2, .1], v: 3.5, up: 4, s: .28, g: 8, life: .8 }) }); } if (over <= 0) { over = 0; pos = vel = 0; ph = -.8; beat = -1; P.forEach(p => { p.fall = 0; p.done = -9; p.set = -9 }) } }
+    if (over > 0) { const b = over; over -= dt; if (b > 1.6 && over <= 1.6) { sfx('thud'); P.forEach(p => { if (p.fall) S.puff(V(0, .1, .35), 16, { c: [.35, .2, .1], v: 3.5, up: 4, s: .28, g: 8, life: .8 }) }); } if (over <= 0) { over = 0; pos = vel = 0; ph = -.8; beat = -1; P.forEach(p => { p.fall = 0; p.done = -9; p.set = -9 }) } }
     else { ph += dt / beatLen(); if (Math.floor(ph) > beat) { beat = Math.floor(ph); if (beat >= 0) { sfx('drum'); core.scale.setScalar(1.5) } } const half = Math.round(ph); if (half !== step.half) { step.half = half; good = [0, 0] } if (tickle) vel += Math.sin(t * 7) * dt * .5; pos += vel * dt; vel *= Math.exp(-dt * 2.4); if (Math.abs(pos) > WIN) lose(pos > 0 ? 0 : 1) }
     P.forEach(p => { if (p.l.bot) { const b = Math.floor(ph) + 1; if (p.set < b && b > 0 && !over) { p.set = b; p.at = t + (b - ph) * beatLen() + (rnd(-1, 1) + rnd(-1, 1)) * p.skill * (tickle ? 1.5 : 1) } if (p.at && t >= p.at) { p.at = 0; tap(p) } } else { const m = p.l.input; if (m.n !== undefined ? m.n !== p.n : m.b && !p.held) tap(p); p.n = m.n; p.held = !!m.b } });
     core.scale.setScalar(lerp(core.scale.x, 1, dt * 9)); const f = ph < 0 ? 0 : ph - Math.floor(ph); ring.scale.setScalar(1 + (1 - f) * 2.1); ring.material.opacity = over || ph < -.9 ? 0 : .25 + f * .75; aura.material.opacity = .25 + (core.scale.x - 1) * 1.4;
@@ -278,7 +280,7 @@ export function hide(ctx) {
     else if (st === 'dark') { if (left <= 0) { me.pickN = me.l.input.n; me.auto = rnd(.9, 2.2); set('aim', demo ? 1e9 : 6) } }
     else if (st === 'aim') { const can = open().filter(h => !h.wet); let h = fresh(me); if (h && (h.shut || h.wet)) { me.pickN = me.l.input.n; h = null } if (!h && (me.l.bot && T > me.auto || left <= 0)) h = pick(can); if (h) douse(h) }
     else if (st === 'pour') { if (left <= 0) burst() }
-    else if (st === 'show') { if (left <= 0) { if (pour >= 3 || rest.every(p => p.hit)) { rest.forEach(p => { if (p.in) { p.in = false; p.at = p.hole; p.x = p.hole.x; p.z = p.hole.z; p.y = -.3; p.vy = 5; p.fly = .5; p.safe = 2.2; S.puff(V(p.x, .2, p.z), 14, { v: 2, s: .3 }) } }); sfx('win'); set('pop', 2.1) } else { me.pickN = me.l.input.n; me.auto = rnd(.7, 1.8); set('aim', demo ? 1e9 : 6) } } }
+    else if (st === 'show') { if (left <= 0) { if (pour >= 3 || rest.every(p => p.hit)) { rest.forEach(p => { if (p.in) { p.in = false; p.at = p.hole; p.x = p.hole.x; p.z = p.hole.z; p.y = -.3; p.vy = 5; p.fly = .5; p.safe = 2.2; sfx('pop'); S.puff(V(p.x, .2, p.z), 14, { v: 2, s: .3 }) } }); sfx('win'); set('pop', 2.1) } else { me.pickN = me.l.input.n; me.auto = rnd(.7, 1.8); set('aim', demo ? 1e9 : 6) } } }
     else if (st === 'pop' && left <= 0) { if (round >= ROUNDS) done = true; else begin() }
     wet = Math.max(0, wet - dt); jet.visible = wet > 0; if (wet && aim) { const k = Math.sin(clamp(1 - wet / 1.2, 0, 1) * Math.PI); jet.position.set(aim.x, .05, aim.z); jet.scale.set(1 + Math.sin(t * 40) * .06, .1 + k * 4.4, 1 + Math.cos(t * 37) * .06); S.puff(V(aim.x, .2 + k * 4, aim.z), 4, { c: [.6, 1.1, 1.6], v: 2.4, up: 1.5, s: .22, g: 8, life: .7 }) }
     holes.forEach(h => h.hole.material.color.set(h.wet ? '#1d5f8f' : '#0c0603'));
@@ -301,7 +303,7 @@ export function hide(ctx) {
 export const MAKE2 = { hive, hockey, pecker, shower, sled, wheel, tug, hide };
 
 // ==================== 시범 장면: (햄스터들, 장면 번호, 지난 초, 한 번만(이름, 조건), 처음인가, 게임, 장면이 막 바뀌었나, 선수들) ====================
-export const at = (p, x, z, a = 0) => Object.assign(p, { x, z, a, y: p.y0, vx: 0, vz: 0, vy: 0, out: 0, safe: 0, stun: 0, gone: false, rot: 0, dash: 0, ch: 0, hold: false }), go = (p, q, k = 1) => { const u = unit(q.x - p.x, q.z - p.z, Math.min(1, far(p, q)) * k); p.l.input.x = u.x; p.l.input.y = u.y }, halt = p => { p.l.input.x = p.l.input.y = 0 };
+export const at = (p, x, z, a = 0) => Object.assign(p, { x, z, a, y: p.y0, vx: 0, vz: 0, vy: 0, out: 0, safe: 0, stun: 0, gone: false, rot: 0, dash: 0, ch: 0, hold: false, ...p.dial && { rest: 0 } }), go = (p, q, k = 1) => { const u = unit(q.x - p.x, q.z - p.z, Math.min(1, far(p, q)) * k); p.l.input.x = u.x; p.l.input.y = u.y }, halt = p => { p.l.input.x = p.l.input.y = 0 };
 export const SCENE2 = {
   hive([A, B, C], k, u, once, first, c, fresh) {
     if (fresh) { if (k === 0) { at(A, 0, 1.9, 1.6); at(B, -2.6, .4, 1.6); at(C, 1.2, -2.6); c.give(B) } if (k === 1) { at(A, -2, .9, 1.57); at(C, 1.7, .9, -1.57); at(B, -.8, -2.4); c.give(A) } if (k === 2) { at(C, 1, .7, -1.57); at(A, -1, .9, 1.57); at(B, -.9, -2.2); c.give(C); c.light() } if (k === 3) { at(A, 0, 1.9, 1.6); at(B, -2.6, .2, 1.6); at(C, 2.3, -1.4, -1.6); c.give(B); c.give(C, 1) } }

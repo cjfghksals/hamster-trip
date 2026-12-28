@@ -37,6 +37,8 @@ export const rank = P => [...P].sort((a, b) => b.k - a.k || b.c - a.c), before =
 export const newTrip = (laps, who) => ({ laps, over: false, round: 0, turn: null, key: any(SPOT.slice(1)), night: null, gum: {}, pipe: [], played: [], P: who.map((w, i) => ({ ...w, i, at: 0, lap: 0, c: RULE.start, k: 0, items: [], slow: false, won: 0, walk: 0, red: 0, got: 0, book: [] })) });   // book: 찍은 도장. SPOT 의 순서 번호, 보너스는 SPOT.length. 길이는 늘 k 와 같다
 // 결승까지 남은 칸. 지름길로 잰다. 다 돌았으면 0
 export const togo = (T, q) => (T.laps - q.lap) * LOOP - (q.at ? LOOP - D[q.at][0] : 0);
+// 지금 칸에서 n칸 앞에 있을 수 있는 칸들. 갈림길 뒤로는 여럿이다. 마지막 바퀴에서는 결승(0번 칸)에서 멈춘다
+export const reach = (T, q, n) => { let L = [q.at]; for (let k = 0; k < n; k++) L = [...new Set(L.flatMap(i => k && !i && q.lap + 1 >= T.laps ? 0 : N[i].next))]; return L };
 // 파이프: RULE.pipe 라운드마다 무작위 칸 둘에 새로 솟는다. 한쪽은 아무 햄스터의 1~10칸 앞(그래야 가끔이라도 걸린다), 다른 쪽은 멀리 떨어진 칸이다. 한쪽에 멈추면 반대쪽으로 나오고, 지나가다 닿으면 탈지 고른다. 타면 남은 칸은 반대쪽에서 이어 걷는다. 파이프가 선 동안 그 칸의 원래 일은 없고, 타고 가도 바퀴 수는 그대로다
 export const PIPEABLE = [...N.keys()].filter(i => i && N[i].p !== 'tunnel' && ![...SPOT, ...SHOP, MAGPIE].includes(i));
 const newPipe = T => { const L = shuffle(PIPEABLE.filter(i => T.gum[i] === undefined && !T.P.some(q => q.at === i))), o = any(T.P), a = L.find(i => D[o.at][i] <= RULE.die) ?? L[0]; return [a, L.find(b => Math.hypot(N[b].xy[0] - N[a].xy[0], N[b].xy[1] - N[a].xy[1]) > 330)] };

@@ -158,6 +158,18 @@ function earPaint(c) {                                             // 안쪽은 
   g.strokeStyle = 'rgba(170,70,60,.25)'; for (let i = 0; i < 7; i++) { g.lineWidth = 1.1; g.beginPath(); g.moveTo(64 + (i - 3) * 5, 120); g.quadraticCurveTo(64 + (i - 3) * 9, 70, 64 + (i - 3) * 15, 24); g.stroke() }
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; return t;
 }
+// ---------- 고삐: 주둥이 띠에서 이마를 지나 기수의 두 손까지 이어진 가죽 줄. 손을 들면 놓아서 안장 앞에 걸린다 ----------
+const REIN = [[.1, .345, .548], [.064, .475, .53], [.044, .578, .4]];      // 머리뼈에 붙어 다니는 점: 띠의 고리, 눈 사이, 귀 사이
+function makeRein(rider, group, head, hang) {
+  const N = 44, K = 6, r = .0085, pos = new Float32Array(N * K * 3), nor = new Float32Array(N * K * 3), ix = [], g = new THREE.BufferGeometry(); for (let i = 0; i < N - 1; i++) for (let j = 0; j < K; j++) { const a = i * K + j, b = i * K + (j + 1) % K; ix.push(a, a + K, b, b, a + K, b + K) } g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setIndex(ix);
+  const rope = new THREE.Mesh(g, rider.leather), band = hang('head', new THREE.Mesh(new THREE.TorusGeometry(.102, .0095, 8, 36), rider.leather), 0, .325, .538); band.scale.y = .82; band.rotation.x = .12; rope.castShadow = true; rope.frustumCulled = false; group.add(rope); for (const s of [1, -1]) { const o = new THREE.Mesh(new THREE.TorusGeometry(.016, .005, 6, 16), rider.brass); o.position.set(s * .103, .02, .006); o.rotation.y = Math.PI / 2; band.add(o) }
+  const w = at('head'), on = REIN.map(q => V(...q).sub(w)), pt = [...Array(9)].map(() => V()), curve = new THREE.CatmullRomCurve3(pt, false, 'centripetal'), inv = new THREE.Matrix4(), P = V(), T = V(), A = V(), Q = V(), rest = V(), Y = V(.13, .9, .4).normalize();
+  return () => {
+    rope.visible = band.visible = rider.group.visible; if (!rope.visible) return; head.updateWorldMatrix(true, false); rider.palms.forEach(p => p.updateWorldMatrix(true, false)); rider.pom.updateWorldMatrix(true, false); inv.copy(group.matrixWorld).invert(); const local = (v, m) => v.applyMatrix4(m).applyMatrix4(inv), free = rider.arm.map(a => smooth(.15, .6, a.userData.up));
+    [1, -1].forEach((s, k) => { on.forEach((q, i) => local(pt[k ? 8 - i : i].set(q.x * s, q.y, q.z), head.matrixWorld)); local(pt[k ? 5 : 3].set(0, 0, 0), rider.palms[k].matrixWorld).lerp(local(rest.set(s * .05, .03, .03), rider.pom.matrixWorld), free[k]) }); pt[4].copy(pt[3]).add(pt[5]).multiplyScalar(.5); pt[4].y -= .07 * (1 - Math.max(...free)); pt[4].z += .015;
+    for (let i = 0; i < N; i++) { curve.getPoint(i / (N - 1), P); curve.getTangent(i / (N - 1), T); A.crossVectors(T, Y).normalize(); Q.crossVectors(T, A); for (let j = 0; j < K; j++) { const a = j / K * 6.283, c = Math.cos(a), d = Math.sin(a), o = (i * K + j) * 3; for (let e = 0; e < 3; e++) { const n = A.getComponent(e) * c + Q.getComponent(e) * d; nor[o + e] = n; pos[o + e] = P.getComponent(e) + n * r } } } g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = true;
+  };
+}
 // ---------- 한 마리 ----------
 export function makeHamster(n, { layers = 30, pack = true } = {}) {
   const S = getShape(), look = BREED[n], group = new THREE.Group(), bones = NAMES.map(k => Object.assign(new THREE.Bone(), { name: k })), B = Object.fromEntries(NAMES.map((k, i) => [k, bones[i]]));
@@ -182,21 +194,22 @@ export function makeHamster(n, { layers = 30, pack = true } = {}) {
   const P = getPaws(), pm = skin(n === 1 ? '#d8a79b' : '#dc9a8c'), cm = new THREE.MeshStandardMaterial({ color: '#e9d8c8', roughness: .4 }); for (const [k, q, dz] of [['handL', P.hand, .012], ['handR', P.hand, .012], ['footL', P.foot, .02], ['footR', P.foot, .02]]) { const o = mesh(q.g, pm), s = k.endsWith('L') ? 1 : -1, w = at(k); hang(k, o, w.x, .0, w.z + dz); o.rotation.y = s * .16; if (q === P.hand) { const arm = mesh(new THREE.CapsuleGeometry(.021, .03, 4, 12), pm); arm.position.set(0, .03, -.006); arm.rotation.x = .12; o.add(arm) } for (const t of q.tips) { const c = new THREE.Mesh(q.claw, cm); c.position.set(...t); o.add(c) } }
   const tail = hang('hips', mesh(new THREE.CapsuleGeometry(.013, .035, 4, 10), pm), 0, .2, -.505); tail.rotation.x = 1.2;
   const rider = pack ? makeRider(n, look.color) : null; if (rider) { hang('chest', rider.group, 0, .572, -.06); rider.group.rotation.x = -.04 }
+  const rein = rider && makeRein(rider, group, B.head, hang);
   // ---------- 움직임 ----------
   let phase = Math.random() * 6, t = Math.random() * 20, sit = 0, hold = 0, blink = 2, look2 = 0, want = 0, vel = 0;
-  const H = { group, B, fur, dressed: null, dress(on) { if (on === H.dressed) return false; H.dressed = wear.visible = on; g1.setAttribute('aLen', on ? tuck : bare); return true }, base, wind, cheeks: 0, n, rider, whiskers: wl.material, eyes: lid, setLayers(k) { g1.instanceCount = k; fur.material.userData.uN.value = k }, update(dt, { speed = 0, turn = 0, sitting = false, air = false, arms = 0, armsUp = 0, wild = 0 } = {}) {
+  const H = { group, B, fur, dressed: null, dress(on) { if (on === H.dressed) return false; H.dressed = wear.visible = on; g1.setAttribute('aLen', on ? tuck : bare); return true }, base, wind, cheeks: 0, n, rider, whiskers: wl.material, eyes: lid, setLayers(k) { g1.instanceCount = k; fur.material.userData.uN.value = k }, update(dt, { speed = 0, turn = 0, sitting = false, air = false, arms = 0, armsUp = 0, wild = 0, lasso = 0, wag = 0 } = {}) {   // wag: 엉덩이만 옆으로 흔든다
     t += dt; hold = lerp(hold, arms, 1 - Math.exp(-dt * 8)); vel = lerp(vel, speed, 1 - Math.exp(-dt * 10)); sit = lerp(sit, sitting ? 1 : 0, 1 - Math.exp(-dt * 6)); const run = clamp(vel / 1.2) * (1 - sit * .75), w = 9 + vel * 7; phase += dt * w * (run > .03 ? 1 : 0); if (air) phase += dt * 26;
     const s = Math.sin(phase), c = Math.cos(phase), breathe = Math.sin(t * 11) * .5 + .5, amp = (air ? 1 : run) * .85, up = smooth(0, 1, sit);
     if ((look2 -= dt) < 0) { look2 = .8 + Math.random() * 2.6; want = (Math.random() - .5) * 1.1 * (1 - run) }
-    B.hips.position.y = rest.hips.y + Math.abs(s) * .022 * run - up * .02; B.hips.position.z = rest.hips.z + up * .05; B.hips.rotation.set(-up * .82 + c * .05 * run, turn * .12, s * .035 * run); const q = 1 + breathe * .012; B.hips.scale.set(q, 1, 1); B.chest.scale.set(1 / q * (1 + breathe * .008), 1, 1);
-    B.chest.rotation.set(-up * .22 - c * .07 * run, turn * .22, 0); B.head.rotation.set(up * .92 + c * .05 * run + Math.sin(t * .7) * .05 * (1 - run), lerp(B.head.rotation.y, turn * .35 + want, 1 - Math.exp(-dt * 7)), Math.sin(t * .9) * .05 * (1 - run));
+    B.hips.position.y = rest.hips.y + Math.abs(s) * .022 * run - up * .02; B.hips.position.z = rest.hips.z + up * .05; B.hips.rotation.set(-up * .82 + c * .05 * run, turn * .12 + wag, s * .035 * run); const q = 1 + breathe * .012; B.hips.scale.set(q, 1, 1); B.chest.scale.set(1 / q * (1 + breathe * .008), 1, 1);
+    B.chest.rotation.set(-up * .22 - c * .07 * run, turn * .22 - wag * .8, 0); B.head.rotation.set(up * .92 + c * .05 * run + Math.sin(t * .7) * .05 * (1 - run), lerp(B.head.rotation.y, turn * .35 + want, 1 - Math.exp(-dt * 7)), Math.sin(t * .9) * .05 * (1 - run));
     for (const [k, f] of [['L', 1], ['R', -1]]) {
       const a = f * s, l = f * -s, lift = Math.max(0, f * c), lift2 = Math.max(0, -f * c), o = f; B['arm' + k].rotation.set(a * -amp - up * (.55 - hold * .22) - (up > .5 && hold < .5 ? Math.abs(Math.sin(t * 9)) * .08 : 0), 0, -o * up * (.28 - hold * .2)); B['arm' + k].position.set(rest['arm' + k].x, rest['arm' + k].y + lift * .022 * amp, rest['arm' + k].z); B['hand' + k].rotation.set(a * amp * .7 + lift * .5 * amp + up * 1.35, 0, 0);
       B['leg' + k].rotation.set(l * -amp * .9 + up * .82, 0, 0); B['leg' + k].position.set(rest['leg' + k].x, rest['leg' + k].y + lift2 * .02 * amp + up * .0, rest['leg' + k].z + up * .06); B['foot' + k].rotation.set(l * amp * .75 + lift2 * .45 * amp, 0, 0); const ch = 1 + H.cheeks * .75 + (sit > .5 ? Math.abs(Math.sin(t * 13)) * .06 : 0); B['cheek' + k].scale.set(ch, lerp(1, ch, .5), lerp(1, ch, .8)); B['cheek' + k].position.x = rest['cheek' + k].x + f * H.cheeks * .03;
     }
     const sniff = Math.sin(t * 34) * (Math.sin(t * 1.7) > -.2 ? 1 : 0); nb.scale.set(.0165 * (1 + sniff * .05), .0115 * (1 + sniff * .07), .0105); wl.rotation.set(sniff * .03, 0, 0); ears.forEach((e, i) => e.rotation.x = -.32 - run * .16 + Math.sin(t * 2.3 + i) * .04);
     if ((blink -= dt) < 0) blink = 2 + Math.random() * 4; const z = blink < .12 ? Math.max(.12, Math.abs(blink - .06) / .06) : 1; lid.forEach(e => e.scale.y = z);
-    wind.value.set(Math.sin(t * 2.1) * .05, -.05, -vel * .16); rider?.update(dt, { speed: vel, lean: turn, armsUp, wild }); if (rider) rider.group.rotation.x = -.04 + up * .7;
+    wind.value.set(Math.sin(t * 2.1) * .05, -.05, -vel * .16); rider?.update(dt, { speed: vel, lean: turn, armsUp, wild, lasso }); if (rider) { rider.group.rotation.x = -.04 + up * .7; rein() }
   } };
   H.dress(true); H.update(0); return H;
 }
