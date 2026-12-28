@@ -18,33 +18,36 @@ const link = (a, b) => N[a].next.push(b), run = ids => ids.slice(1).forEach((b, 
 link(0, at.left[0]); Object.values(at).forEach(run);
 link(end(at.left), at.snow[0]); link(end(at.left), at.tunnel[0]); link(end(at.snow), at.mid[0]); link(end(at.tunnel), at.mid[0]);
 link(at.mid[0], at.house[0]); link(end(at.house), at.cape[0]); link(end(at.cape), at.beach[7]); link(end(at.mid), at.beach[0]); link(end(at.mid), at.burrow[0]); link(end(at.beach), at.low[0]); link(end(at.burrow), at.low[0]); link(end(at.low), 0);
-export const SPOT = [at.left[2], at.snow[8], at.tunnel[2], at.beach[5], at.burrow[0], at.low[3], at.house[4]], SPOTNAME = ['왕해바라기', '눈사람 쉼터', '증기 기관차', '모래성', '버섯 등불', '도토리 우체통', '쿠키 단지'], SHOP = [0, at.mid[2]], MAGPIE = at.mid[4];
+export const SPOT = [at.left[2], at.snow[8], at.tunnel[2], at.beach[5], at.burrow[0], at.low[3], at.house[4]], SPOTNAME = ['왕해바라기', '눈사람 쉼터', '증기 기관차', '모래성', '버섯 등불', '도토리 우체통', '쿠키 단지'], SHOP = [0, at.mid[2], at.house[6]], MAGPIE = at.mid[4];
 const dist = (a, b) => { const d = { [a]: 0 }, q = [a]; for (const x of q) { if (x === b && x !== a) break; for (const y of N[x].next) if (!(y in d)) { d[y] = d[x] + 1; q.push(y) } } return d[b] };
-export const D = N.map((_, a) => N.map((_, b) => dist(a, b)));
-// 칸이 속한 곳. 라운드가 끝났을 때 햄스터가 가장 많이 선 곳의 미니게임이 열린다
+export const D = N.map((_, a) => N.map((_, b) => dist(a, b))), LOOP = 1 + D[at.left[0]][0];   // LOOP 지름길로 한 바퀴
+// 칸이 속한 곳. 라운드가 끝나면 햄스터가 선 곳들 가운데 게임이 가장 적게 열렸던 곳의 미니게임이 열린다. 같으면 많이 선 곳
 export const AREA = { start: 'plaza', mid: 'plaza', low: 'plaza', left: 'field', snow: 'snow', tunnel: 'tunnel', beach: 'beach', burrow: 'burrow', house: 'house', cape: 'beach' }, AREANAME = { plaza: '그루터기 광장', field: '해바라기밭', snow: '눈 덮인 산등성이', tunnel: '기차 터널', beach: '바닷가', burrow: '땅굴', house: '사람 집' };
 export const GAMEAT = { plaza: ['push', 'spin', 'hive', 'rope', 'hockey', 'pecker', 'mochi'], field: ['bowl', 'shower', 'honey', 'scare', 'rodeo', 'choir'], snow: ['roll', 'sled', 'fort', 'tag', 'peak', 'climb', 'march'], tunnel: ['wheel', 'torch', 'cart', 'roof', 'pump', 'stack', 'rails'], beach: ['surf', 'cannon', 'clam', 'squid', 'soak', 'raft', 'wave'], burrow: ['dig', 'tug', 'hide', 'mole', 'nut', 'volley', 'toot'], house: ['chop', 'cat', 'sofa', 'fan', 'robot', 'puzzle', 'icing'] }, DUEL = ['push', 'spin', 'rope', 'wheel', 'dig', 'rodeo', 'climb'];
 const ROUTE = { snow: '산등성이 길', tunnel: '기차 터널', beach: '바닷가 길', burrow: '땅굴', mid: '그루터기 길', house: '사람 집' };
 // ---------- 규칙 숫자 ----------
-export const RULE = { start: 20, key: 20, blue: 3, red: -3, die: 10, prize: { 2: [10, 3], 3: [10, 5, 2], 4: [10, 5, 3, 1], 5: [10, 6, 4, 2, 1], 6: [10, 7, 5, 3, 2, 1] }, team: [8, 2], solo: 12, rest: 6, left: 2, bonus: 2, night: 3, bag: 3, bet: 10, bump: 3, dust: 3 };
+export const RULE = { start: 20, key: 20, blue: 3, red: -3, die: 10, prize: { 2: [10, 3], 3: [10, 5, 2], 4: [10, 5, 3, 1], 5: [10, 6, 4, 2, 1], 6: [10, 7, 5, 3, 2, 1] }, team: [8, 2], solo: 12, rest: 6, left: 2, bonus: 2, night: 18, bag: 3, bet: 10, bump: 3, dust: 3, lap: 5 };
 // who 상대를 고르는 물건, bot 컴퓨터가 쓰고 싶은 정도
 export const ITEMS = {
-  wheel: { name: '쳇바퀴', cost: 5, say: '도토리 2개를 굴려 2~20칸 이동' }, gold: { name: '황금 쳇바퀴', cost: 10, say: '도토리 3개를 굴려 3~30칸 이동' }, exact: { name: '맞춤 도토리', cost: 8, say: '1~10칸 중 원하는 만큼 이동' }, gum: { name: '끈끈이 껌', cost: 5, say: '지금 선 칸에 붙임. 지나가던 상대가 거기서 멈춤' }, chili: { name: '고추씨', cost: 5, say: '고른 상대는 다음 차례에 1~3칸만 이동', who: true },
-  rod: { name: '낚싯대', cost: 8, say: '고른 상대의 물건 하나를 가져옴', who: true }, straw: { name: '볼 빨대', cost: 8, say: '이번에 지나치는 상대마다 씨앗 5알을 빼앗음' }, shovel: { name: '땅굴 삽', cost: 8, say: '무작위 한 명과 자리를 바꿈' }, owl: { name: '부엉이 피리', cost: 10, say: '고른 상대에게 부엉이를 보냄. 씨앗을 빼앗기 쉬움', who: true }, umbrella: { name: '민들레 우산', cost: 15, say: '명소 바로 앞 칸으로 날아감' },
+  wheel: { name: '쳇바퀴', cost: 8, say: '도토리 2개를 굴려 2~20칸 이동' }, gold: { name: '황금 쳇바퀴', cost: 15, say: '도토리 3개를 굴려 3~30칸 이동' }, exact: { name: '맞춤 도토리', cost: 8, say: '1~10칸 중 원하는 만큼 이동' }, gum: { name: '끈끈이 껌', cost: 3, say: '지금 선 칸에 붙임. 지나가던 상대가 거기서 멈춤' }, chili: { name: '고추씨', cost: 4, say: '고른 상대는 다음 차례에 1~3칸만 이동', who: true },
+  rod: { name: '낚싯대', cost: 8, say: '고른 상대의 물건 하나를 가져옴', who: true }, straw: { name: '볼 빨대', cost: 5, say: '이번에 지나치는 상대마다 씨앗 5알을 빼앗음' }, shovel: { name: '땅굴 삽', cost: 5, say: '무작위 한 명과 자리를 바꿈. 돈 바퀴 수도 바뀜' }, owl: { name: '부엉이 피리', cost: 5, say: '고른 상대에게 부엉이를 보냄. 씨앗을 빼앗기 쉬움', who: true }, umbrella: { name: '민들레 우산', cost: 15, say: '명소 바로 앞 칸으로 날아감' },
 };
 const r = n => Math.random() * n | 0, any = l => l[r(l.length)], sum = l => l.reduce((a, b) => a + b, 0), shuffle = a => { for (let i = a.length; i--;) { const j = r(i + 1); [a[i], a[j]] = [a[j], a[i]] } return a };
 export const rank = P => [...P].sort((a, b) => b.k - a.k || b.c - a.c), before = n => N.findIndex(m => m.next.includes(n));
-export const newTrip = (rounds, who) => ({ rounds, round: 0, turn: null, key: any(SPOT.slice(1)), night: null, gum: {}, played: [], P: who.map((w, i) => ({ ...w, i, at: 0, c: RULE.start, k: 0, items: [], slow: false, won: 0, walk: 0, red: 0, got: 0, book: [] })) });   // book: 찍은 도장. SPOT 의 순서 번호, 보너스는 SPOT.length. 길이는 늘 k 와 같다
+export const newTrip = (laps, who) => ({ laps, over: false, round: 0, turn: null, key: any(SPOT.slice(1)), night: null, gum: {}, played: [], P: who.map((w, i) => ({ ...w, i, at: 0, lap: 0, c: RULE.start, k: 0, items: [], slow: false, won: 0, walk: 0, red: 0, got: 0, book: [] })) });   // book: 찍은 도장. SPOT 의 순서 번호, 보너스는 SPOT.length. 길이는 늘 k 와 같다
+// 결승까지 남은 칸. 지름길로 잰다. 다 돌았으면 0
+export const togo = (T, q) => (T.laps - q.lap) * LOOP - (q.at ? LOOP - D[q.at][0] : 0);
 export const price = T => T.night === 'half' ? RULE.key / 2 : RULE.key, areaOf = q => AREA[N[q.at].p];
 
 // 한 판 전체. io 가 화면과 물음을 맡는다. 모두 기다렸다가(await) 다음으로 간다
-// io: open() round() night(고른 것) turn(q) ask(q, { t 물음, opts [{ t 글, s 설명, off }], bot() 컴퓨터의 답 }) → 번호, roll(q, 숫자들) fly(q) near(q) step(q, 남은 칸) land(q) seeds(q, 증감) spin(q, 제목, 칸들, 번호) act(이름, q, 상대나 값) game(번호, 선수들, 곳) → { place, team, win, solo } paid(증감들) bonus(제목, 사람들) final(순위)
+// io: open() round() night(고른 것) turn(q) ask(q, { t 물음, opts [{ t 글, s 설명, off }], bot() 컴퓨터의 답 }) → 번호, roll(q, 숫자들) fly(q) near(q) step(q, 남은 칸) land(q) seeds(q, 증감) spin(q, 제목, 칸들, 번호) act(이름, q, 상대나 값. lap 한 바퀴, goal 결승) game(번호, 선수들, 곳) → { place, team, win, solo } paid(증감들) bonus(제목, 사람들) final(순위)
 export async function play(T, io) {
   const P = T.P, others = q => P.filter(o => o !== q);
   const give = async (q, v, quiet) => { v = Math.max(Math.round(v), -q.c); q.c += v; if (v > 0) q.got += v; if (!quiet && v) await io.seeds(q, v); return v }, take = async (q, o, v) => { v = Math.min(v, o.c); if (v) { await give(o, -v); await give(q, v) } return v };
   const addItem = async (q, id) => { if (q.items.length < RULE.bag) { q.items.push(id); await io.act('item', q, id) } else { await io.act('full', q); await give(q, 3) } };
   const target = async (q, t, list = others(q), cancel) => { const o = [...list.map(o => ({ t: o.name, s: `도장 ${o.k}, 씨앗 ${o.c}`, ham: o.ham })), ...(cancel ? [{ t: '그만두기' }] : [])], best = rank(list)[0], k = await io.ask(q, { t, opts: o, bot: () => r(3) ? list.indexOf(best) : r(list.length) }); return list[k] };
   const moveKey = async () => { T.key = any(SPOT.filter(s => s !== T.key && !P.some(q => q.at === s))) ?? any(SPOT.filter(s => s !== T.key)); await io.act('key') };
+  const lap = async q => { q.lap++; if (q.lap >= T.laps) T.over = true; await io.act(q.lap < T.laps ? 'lap' : 'goal', q); await give(q, RULE.lap) }, running = q => q.lap < T.laps;
   async function owl(q) { const L = ['10알 빼앗김', '절반 빼앗김', '5알 빼앗김', '깃털과 함께 +10알'], i = r(4); await io.spin(q, '부엉이가 왔다', L, i); await io.act('owl', q, i); await give(q, [-10, -(q.c >> 1), -5, 10][i]) }
   async function stamp(q) {
     const p = price(T), name = SPOTNAME[SPOT.indexOf(T.key)]; await io.near(q); if (q.c < p) return io.act('poor', q, p);
@@ -67,9 +70,9 @@ export async function play(T, io) {
     drop(); if (id !== 'umbrella' && id !== 'shovel') await io.act('use', q, id);
     if (id === 'wheel') return { dice: 2 }; if (id === 'gold') return { dice: 3 }; if (id === 'exact') return { fixed }; if (id === 'straw') return { suck: true };
     if (id === 'gum') { T.gum[q.at] = q.i; await io.act('gum', q) } if (id === 'chili') { o.slow = true; await io.act('chili', q, o) } if (id === 'rod') { const x = o.items.splice(r(o.items.length), 1)[0]; await io.act('rod', q, o); await addItem(q, x) } if (id === 'owl') await owl(o);
-    if (id === 'shovel') { const s = any(others(q)); [q.at, s.at] = [s.at, q.at]; await io.act('swap', q, s) } if (id === 'umbrella') { q.at = before(T.key); await io.act('jump', q, id) } return {};
+    if (id === 'shovel') { const s = any(others(q).filter(running)); [q.at, s.at, q.lap, s.lap] = [s.at, q.at, s.lap, q.lap]; await io.act('swap', q, s) } if (id === 'umbrella') { const from = q.at, to = before(T.key); q.at = to; await io.act('jump', q, id); if (from && from !== to && D[from][0] + D[0][to] === D[from][to] && q.lap + 1 < T.laps) await lap(q) } return {};
   }
-  const usable = q => q.items.map(id => ({ id, off: id === 'rod' && !others(q).some(o => o.items.length) || id === 'gum' && T.gum[q.at] !== undefined }));
+  const usable = q => q.items.map(id => ({ id, off: id === 'rod' && !others(q).some(o => o.items.length) || id === 'gum' && T.gum[q.at] !== undefined || id === 'shovel' && !others(q).some(running) }));
   const wants = q => { const d = D[q.at][T.key], rich = q.c >= price(T); for (const { id, off } of usable(q)) { if (off) continue; if (id === 'umbrella' && rich && d > 6 || id === 'exact' && rich && d <= 10 && d > 0 || (id === 'wheel' || id === 'gold') && rich && d > 5 || id === 'shovel' && q.i === rank(P).at(-1).i || ['gum', 'chili', 'rod', 'straw', 'owl'].includes(id) && r(2)) return id } };
   async function turn(q) {
     T.turn = q; await io.turn(q); let how = {}, used = false;
@@ -78,6 +81,7 @@ export async function play(T, io) {
     for (let left = sum(roll); left > 0;) {
       const nx = N[q.at].next; let to = nx[0]; if (nx.length > 1) { const d = nx.map(b => 1 + (b === T.key ? 0 : D[b][T.key])); to = nx[await io.ask(q, { t: '어느 길로 갈까요?', fork: nx, opts: nx.map((b, i) => ({ t: ROUTE[N[b].p], s: `명소까지 ${d[i]}칸` })), bot: () => q.c >= price(T) * .7 ? +(d[1] < d[0]) : +!r(3) })] }
       q.at = to; q.walk++; left--; await io.step(q, left); if (how.suck) for (const o of others(q)) if (o.at === to && o.c) { await io.act('suck', q, o); await take(q, o, 5) }
+      if (!to) { await lap(q); if (!running(q)) break }
       const stop = to === T.key || SHOP.includes(to) || to === MAGPIE; if (to === T.key) await stamp(q); if (SHOP.includes(to)) await shop(q); if (to === MAGPIE) await magpie(q); if (T.gum[to] !== undefined && T.gum[to] !== q.i) { delete T.gum[to]; if (left) { left = 0; await io.act('stuck', q) } } if (left && stop) await io.fly(q);
     }
     await io.land(q); const n = N[q.at], x2 = T.night === 'double' ? 2 : 1, others0 = others(q).filter(o => o.at === q.at);
@@ -87,17 +91,17 @@ export async function play(T, io) {
     else if (others0.length && q.at !== 0 && n.k !== 'E') { const o = any(others0), w = await io.bump(q, o); if (w) await take(w, w === q ? o : q, RULE.bump) }
   }
   async function round() {
-    const seen = {}; P.forEach(q => { const a = areaOf(q); seen[a] = (seen[a] || 0) + 1 }); const top = Math.max(...Object.values(seen)), area = any(Object.keys(seen).filter(a => seen[a] === top)), all = io.games(Object.values(GAMEAT).flat()); if (all.every(g => T.played.includes(g))) T.played = [];
-    const fresh = all.filter(g => !T.played.includes(g)), here = fresh.filter(g => GAMEAT[area].includes(g)), id = any(here.length ? here : fresh), where = Object.keys(GAMEAT).find(a => GAMEAT[a].includes(id)); T.played.push(id); T.turn = null; await io.act('game', null, where);
+    const seen = {}; P.forEach(q => { const a = areaOf(q); seen[a] = (seen[a] || 0) + 1 }); const all = io.games(Object.values(GAMEAT).flat()); if (all.every(g => T.played.includes(g))) T.played.length = 0;
+    const fresh = all.filter(g => !T.played.includes(g)), free = a => fresh.filter(g => GAMEAT[a].includes(g)), done = a => T.played.filter(g => GAMEAT[a].includes(g)).length, area = shuffle(Object.keys(seen)).filter(a => free(a).length).sort((a, b) => done(a) - done(b) || seen[b] - seen[a])[0], id = any(area ? free(area) : fresh), where = Object.keys(GAMEAT).find(a => GAMEAT[a].includes(id)); T.played.push(id); T.turn = null; await io.act('game', null, where);
     const R = await io.game(id, P, AREANAME[where]), n = P.length, pay = P.map((q, i) => R.solo !== undefined ? (R.solo === i ? (R.win ? RULE.solo : RULE.left) : R.win ? RULE.left : RULE.rest) : R.team ? (R.win < 0 ? 5 : RULE.team[R.team[i] === R.win ? 0 : 1]) : RULE.prize[n][R.place[i] - 1]);
     P.forEach((q, i) => { if (R.solo !== undefined ? R.solo === i && R.win : R.team ? R.team[i] === R.win : R.place[i] === 1) q.won++ }); for (const q of P) await give(q, pay[q.i], true); await io.paid(pay);
   }
   await io.open();
-  for (T.round = 1; T.round <= T.rounds; T.round++) {
-    if (T.rounds > 3 && T.round === T.rounds - RULE.night + 1) { const L = ['파랑·빨강 두 배', '도장 반값', '파랑·빨강 두 배'], i = r(3); await io.night(); await io.spin(rank(P).at(-1), '해가 집니다. 마지막 세 라운드', L, i); T.night = i === 1 ? 'half' : 'double' }
+  for (T.round = 1; !T.over; T.round++) {
+    if (!T.night && Math.min(...P.map(q => togo(T, q))) <= RULE.night) { const L = ['파랑·빨강 두 배', '도장 반값', '파랑·빨강 두 배'], i = r(3); await io.night(); await io.spin(rank(P).at(-1), '해가 집니다. 결승이 가깝습니다', L, i); T.night = i === 1 ? 'half' : 'double' }
     await io.round(); for (const q of P) await turn(q); await round();
   }
-  T.round = T.rounds; T.turn = null; const B = [['won', '미니게임 왕', '번 이김'], ['walk', '가장 많이 걸은 햄스터', '칸'], ['red', '빨간 칸 단골', '번 섬'], ['got', '씨앗 부자', '알 모음']];
+  T.turn = null; const B = [['won', '미니게임 왕', '번 이김'], ['walk', '가장 많이 걸은 햄스터', '칸'], ['red', '빨간 칸 단골', '번 섬'], ['got', '씨앗 부자', '알 모음']];
   for (const [f, t, u] of shuffle(B).slice(0, RULE.bonus)) { const m = Math.max(...P.map(q => q[f])), w = P.filter(q => q[f] === m); if (!m) continue; w.forEach(q => { q.k++; q.book.push(SPOT.length) }); await io.bonus(t, w, m + u) }
   await io.final(rank(P));
 }
