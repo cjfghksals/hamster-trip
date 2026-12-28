@@ -1,6 +1,6 @@
 // 배경음악. 소리 파일 없이 브라우저가 연주한다
 // 숫자 1~7 은 그 음계의 음, a~g 는 한 옥타브 위의 1~7, A~G 는 한 옥타브 아래. '-' 는 앞 음을 늘임, '.' 은 쉼. 한 마디는 여덟 칸(네 박)
-// 대기실과 여행길 여섯 곳은 같은 주제 가락을 악기, 높이, 빠르기만 바꿔 쓴다. 다른 곳으로 걸어가면 다음 마디부터 그 자리의 악기로 이어진다. 미니게임은 막판에 빨라지고 반음 올라간다
+// 대기실과 여행길 일곱 곳은 같은 주제 가락을 악기, 높이, 빠르기만 바꿔 쓴다. 다른 곳으로 걸어가면 다음 마디부터 그 자리의 악기로 이어진다. 미니게임은 막판에 빨라지고 반음 올라간다
 import { sfx, tools } from './sfx.js';
 const { tone, hiss, into, ctx } = tools, MAJOR = [0, 2, 4, 5, 7, 9, 11], MINOR = [0, 2, 3, 5, 7, 8, 10], hz = n => 440 * 2 ** ((n - 69) / 12);
 // ---------- 악기: (시각, 높이, 길이, 세기) ----------
@@ -23,6 +23,7 @@ const SONGS = {
   tunnel: { of: THEME, bpm: 126, root: 57, keys: MINOR, lead: reed, bass: '1.5.8.5.', chop: '..x...x.', chord: chip, drum: { k: 'x...x...', s: '..x...xx', h: 'xxxxxxxx' } },
   beach: { of: THEME, bpm: 108, root: 60, lead: steel, up: 12, bass: '1..5..8.', chop: '.xx..xx.', chord: steel, drum: { k: 'x..x..x.', W: 'x..x..x.', w: '..x.x...', j: 'xxxxxxxx' } },
   burrow: { of: THEME, bpm: 98, root: 57, keys: MINOR, lead: pizz, up: 0, bass: '1.....5.', chop: '...x...x', chord: pizz, drum: { w: 'x.....x.', W: '..x.....', t: '....x...' }, swing: .2 },
+  house: { of: THEME, bpm: 102, root: 64, lead: pluck, up: 12, bass: '1...5.8.', chop: '..x..x.x', chord: bell, drum: { w: 'x.x.x.x.', W: '...x...x', c: '....x...' }, swing: .14 },
   jump: { of: JUMP, bpm: 152, root: 60, lead: chip, up: 12, bass: '1.1.5.5.', chop: '..x...x.', chord: pluck, drum: { k: 'x...x...', s: '..x...x.', h: 'xxxxxxxx' } },
   spin: { of: SPIN, bpm: 146, root: 58, lead: steel, up: 12, bass: '1..1.15.', chop: '.x.x.x.x', chord: chip, drum: { k: 'x..x..x.', c: '..x...x.', h: 'x.xxx.xx' } },
   team: { of: MARCH, bpm: 134, root: 60, lead: brass, bass: '1...5...', low: tuba, chop: '..x...x.', chord: brass, drum: { k: 'x...x...', s: '..xx..x.', H: 'x.......' } },

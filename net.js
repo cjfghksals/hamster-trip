@@ -88,6 +88,8 @@ const HAMS = [['골든', '#e23b3b'], ['정글리안', '#2f7fe0'], ['푸딩', '#8
 // 시범 대본. in(u) = 그 장면이 u초 지났을 때 시범 햄스터의 조종 { x, y 스틱, b 누름, p 볼 부푼 정도, t 기울기·흔들기·문지르기 세기 }. 파도 타기(surf)만 t 기울기, y 흔들기
 const ease = u => u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u), bump = (u, a, b, c, d) => ease((u - a) / b) - ease((u - c) / d);
 const taps = (u, l) => ({ b: l.some(a => u > a - .05 && u < a + .11) }), flick = (u, l) => { const a = l.find(a => u > a - .14 && u < a + .16); return a === undefined ? {} : { b: 1, f: ease((u - a + .06) / .16) } };   // 박자 게임의 손: 톡, 튕기기
+const cellAt = (u, l) => { const q = l.find(([a]) => u > a - .05 && u < a + .18); return q ? { b: 1, g: q[1] } : {} };                           // 칸 누르기: [시각, 칸]
+const swipe = (u, l) => { for (const [t, a] of l) if (u > t && u < t + .34) { const k = ease((u - t) / .26) * 2 - 1, r = a * Math.PI / 180; return { b: 1, x: Math.cos(r) * k, y: Math.sin(r) * k, t: a / 360, g: u > t + .12 ? 10 + a / 10 : 0 } } return {} };   // 쓸기: [시각, 방향(도)]
 const TEAM = [['딸기 편', '#ff4f8b'], ['민트 편', '#3fe0c5']];        // 편 게임의 두 편
 // pad 조종 방식, alone 혼자인 사람의 조종 방식, mode team 편 게임 / solo 혼자 대 나머지, role [혼자, 나머지] 가 하는 일, slow 연결이 느려도 되는 게임, hand 시범에 그릴 손, cast 시범에 나오는 수
 // tip 휴대폰 조종 화면의 안내, btn 단추 글, full 끝까지 누르는 시간(초)
@@ -272,6 +274,30 @@ const GAMES = {
     { sec: 3.8, text: '오래 모을수록 세게 날아갑니다\n왼쪽으로 방향을 잡으세요', in: u => ({ x: u > 1.1 && u < 1.6 ? .6 : 0, b: u > .5 && u < 1.5, p: (u - .5) / .75 }) },
     { sec: 3.4, text: '바닥에 떨어지면 터지고\n상대 편이 1점을 얻습니다', in: () => ({}) },
     { sec: 3.4, text: '마지막 15초에는\n버섯이 두 개입니다', in: u => ({ b: u > .4 && u < 1.05, p: (u - .4) / .75 }) }] },
+  sofa: { zoom: 1.06, name: '소파 방방', pad: 'pad', btn: '폴짝', sec: 50, demo: [
+    { sec: 4.4, text: '소파에 닿는 순간 누르면\n점점 높이 뜁니다', in: u => ({ b: [.9, 2.05].some(a => u > a - .06 && u < a + .1) }) },
+    { sec: 4, text: '왼쪽을 밀어 공중에서 움직여\n매달린 간식을 먹으세요', in: u => ({ x: u > .1 && u < 1.5 ? .5 : 0, b: u > .86 && u < 1.02 || u > 2.1 && u < 2.25 }) },
+    { sec: 3.6, text: '남의 머리를 밟으면 높이 뛰고\n1점을 빼앗습니다', in: () => ({}) },
+    { sec: 4, text: '마지막 15초에는 베개가 날아옵니다\n맞고 소파에서 떨어지면 1점을 잃습니다', in: u => ({ b: u > .96 && u < 1.1 }) }] },
+  fan: { zoom: 1.08, name: '선풍기를 꺼라', pad: 'pad', btn: ['꾹 눌러<br>강풍', '꾹 눌러<br>엎드리기'], mode: 'solo', cast: 4, role: ['선풍기로 모두 날려 보냅니다', '바람을 뚫고 가서 빨간 단추를 누릅니다'], sec: 50, demo: [
+    { sec: 4, text: '혼자: 왼쪽을 위아래로 밀어\n선풍기를 돌립니다', in: u => ({ y: u > .4 && u < 1 ? -.7 : u > 2 && u < 2.7 ? .6 : 0 }) },
+    { sec: 4, who: 1, text: '나머지: 빨간 단추까지 가서\n선풍기를 끄세요', in: u => ({ x: u > .3 && u < 1.6 ? 1 : 0, y: u > .8 && u < 1.6 ? .25 : 0 }) },
+    { sec: 4.4, who: 1, text: '강풍이 오면 꾹 눌러 엎드리세요\n서 있으면 설거지통까지 날아갑니다', in: u => ({ b: u > 1 && u < 2.7, p: 1, x: u < .8 || u > 2.9 ? .7 : 0 }) },
+    { sec: 4, who: 1, text: '컵 뒤에는 바람이 오지 않습니다\n강풍은 오래 쓰면 과열됩니다', in: () => ({}) }] },
+  robot: { zoom: 1.08, name: '로봇 청소기 운전', pad: 'tap', btn: '꾹', mode: 'team', cast: 4, sec: 55, demo: [
+    { sec: 4, text: '한 명은 왼쪽 바퀴, 한 명은 오른쪽 바퀴\n꾹 누르는 동안 바퀴가 굴러갑니다', in: u => ({ b: u > .4 && u < 1.6 }) },
+    { sec: 4, text: '둘이 같이 누르면 곧장 갑니다\n부스러기를 많이 빨아들이세요', in: u => ({ b: u > .4 && u < 3 }) },
+    { sec: 4.4, text: '양말을 빨아들이면 막힙니다\n둘 다 마구 눌러 뱉으세요', in: u => ({ b: u < 1.1 || u > 1.4 && u < 3.2 && u % .28 < .14 }) },
+    { sec: 3.6, text: '세게 들이받으면\n상대가 부스러기를 쏟습니다', in: u => ({ b: u > .4 && u < 2 }) }] },
+  puzzle: { name: '얼굴 쿠키 맞추기', pad: 'nine', tip: '조각을 눌러 돌리기', slow: true, sec: 50, demo: [
+    { sec: 4.2, text: '얼굴 쿠키의 조각이 돌아가 있습니다\n휴대폰 칸은 쿠키 조각과 같은 자리입니다', in: u => cellAt(u, [[1, 2], [1.8, 4], [2.6, 1], [3.1, 1]]) },
+    { sec: 3.6, text: '누를 때마다 조각이 오른쪽으로 돕니다\n모두 똑바로 세우면 1점입니다', in: u => cellAt(u, [[.9, 4], [1.6, 4]]) },
+    { sec: 3.8, text: '하나를 완성하면 다른 사람 모두\n맞춰 둔 조각이 하나씩 돌아갑니다', in: u => cellAt(u, [[1.2, 2]]) },
+    { sec: 3.4, text: '마지막 15초에는\n알아보기 어려운 초콜릿 얼굴이 나옵니다', in: u => cellAt(u, [[1.5, 3]]) }] },
+  icing: { name: '아이싱 그리기', pad: 'ink', slow: true, sec: 64, demo: [
+    { sec: 3.4, text: 'PC 화면에 나온 그림을 외우세요\n금방 사라집니다', in: () => ({}) },
+    { sec: 4.4, text: '기억나는 대로 휴대폰에 그리세요\n내 쿠키에 똑같이 그려집니다', in: u => heartAt(u, .5, 3.4) },
+    { sec: 3.6, text: '모양이 닮을수록 점수가 높습니다\n네 번째 그림은 점수가 두 배입니다', in: () => ({}) }] },
   // 박자 게임(beat): 시범은 100 빠르기라 한 칸이 0.3초, 한 마디가 2.4초다. taps, flick 의 숫자는 누르는 때(초)
   mochi: { zoom: 1.08, name: '떡방아', pad: 'beat', beat: true, slow: true, mode: 'team', cast: 4, sec: 46, demo: [
     { sec: 4.8, text: '찧는 사람: 주황 동그라미에 맞춰\n톡 누르세요', in: u => taps(u, [0, 1.2, 2.4, 3.6]) },
@@ -296,10 +322,47 @@ const GAMES = {
   wave: { zoom: 1.08, name: '파도 응원', pad: 'beat', beat: true, slow: true, mode: 'team', cast: 4, sec: 46, demo: [
     { sec: 4.8, text: '물결이 내 자리에 오는 순간\n위로 튕겨서 뛰세요', in: u => flick(u, [0, 2.4]) },
     { sec: 4.8, text: '물결은 양쪽에서 옵니다\n한 줄이 모두 이으면 점수가 더 붙습니다', in: u => flick(u, [1.8, 2.4]) },
-    { sec: 4.8, text: '놓치면 물벼락을 맞고 끊깁니다\n마지막에는 물결이 되돌아옵니다', in: u => flick(u, [0, 1.8, 2.4, 4.2]) }] }
+    { sec: 4.8, text: '놓치면 물벼락을 맞고 끊깁니다\n마지막에는 물결이 되돌아옵니다', in: u => flick(u, [0, 1.8, 2.4, 4.2]) }] },
+  chop: { name: '야채 썰기', pad: 'swipe', slow: true, sec: 40, demo: [
+    { sec: 4.4, text: '내 칸에 나온 야채를\n화살표 방향으로 쓸어서 써세요', in: u => swipe(u, [[.7, 90], [1.4, 90], [2.1, 90], [3.1, 90], [3.7, 0]]) },
+    { sec: 4.6, text: '야채마다 써는 방향이 다릅니다\n대파는 비스듬히, 감자는 좌우로', in: u => swipe(u, [[.6, 45], [1.2, 45], [1.8, 45], [2.8, 180], [3.4, 0], [4, 180]]) },
+    { sec: 4, text: '방향이 틀리면 칼이 튕겨서\n잠깐 멈춥니다', in: u => swipe(u, [[.7, 0], [2, 270], [2.7, 270]]) },
+    { sec: 4, text: '마지막 15초에는 화살표가 없습니다\n가장 많이 썬 사람이 이깁니다', in: u => swipe(u, [[.8, 45], [1.5, 135], [2.5, 90], [3.1, 0]]) }] },
 };
+// ---------- 야채 썰기: [이름, 칼질 방향(도. 0 오른쪽, 90 아래), 휴대폰 그림]. PC 와 휴대폰이 같은 차례표를 따로 계산해서 연결이 느려도 바로 다음 야채가 나온다 ----------
+const VEG = [
+  ['당근', [90, 90, 90], '<path d="M-50 0Q0 -17 34 -15Q44 0 34 15Q0 17 -50 0z" fill="#f28a2e"/><path d="M-22 -6l4 7M-2 6l4 7M14 -12l3 8" stroke="#b85a14" stroke-width="3" fill="none"/><path d="M36 -4q10 -18 20 -16M38 0q14 -4 20 0M36 4q8 16 18 15" stroke="#4f9a3c" stroke-width="6" fill="none" stroke-linecap="round"/>'],
+  ['오이', [0, 90, 90], '<rect x="-52" y="-15" width="104" height="30" rx="15" fill="#3f8a3a"/><path d="M-40 -6h80M-40 5h80" stroke="#7fbf5a" stroke-width="3" stroke-dasharray="14 7"/>'],
+  ['양파', [90, 0], '<circle r="38" fill="#a8447f"/><path d="M0 -38Q-34 0 0 38M0 -38Q34 0 0 38M0 -38V38" stroke="#d98ab8" stroke-width="3" fill="none"/><path d="M0 -36v-14" stroke="#d9b98a" stroke-width="7" stroke-linecap="round"/>'],
+  ['대파', [45, 45, 45], '<rect x="-56" y="-9" width="62" height="18" rx="7" fill="#f6f6e2"/><path d="M4 -9h22l30 -9-14 14 16 4-16 4 14 12-30 -7H4z" fill="#5aa53c"/><path d="M-56 -5l-5 -5M-57 0h-5M-56 5l-5 5" stroke="#d9cfa8" stroke-width="3"/>'],
+  ['감자', [180, 0, 180], '<path d="M-46 4Q-48 -30 -8 -29Q42 -32 47 0Q48 28 6 29Q-42 32 -46 4z" fill="#a9753f"/><g fill="#7a4f26"><circle cx="-22" cy="-8" r="3.5"/><circle cx="12" cy="8" r="3.5"/><circle cx="26" cy="-13" r="3"/></g>'],
+  ['양배추', [45, 135], '<circle r="43" fill="#7fbf4a"/><path d="M0 40Q-6 0 -30 -26M0 40Q6 0 30 -26M0 40V-34M-6 8Q-24 6 -36 10M6 8Q24 6 36 10" stroke="#dff0b4" stroke-width="4" fill="none" stroke-linecap="round"/>'],
+  ['옥수수', [270, 270], '<path d="M-17 34Q-24 -30 0 -54Q24 -30 17 34z" fill="#ffc62e"/><path d="M-14 -20h28M-18 -6h36M-18 8h36M-17 22h34M-6 -40V34M6 -40V34" stroke="#d98f12" stroke-width="2.5"/><path d="M-18 14Q-34 40 0 54Q34 40 18 14Q8 36 0 36Q-8 36 -18 14z" fill="#5aa53c"/>']];
+const cutOk = (a, want) => Math.abs(((a - want) % 360 + 540) % 360 - 180) <= 40;   // 40도까지 맞은 것으로 본다
+// larder(씨앗)(지금까지 맞힌 칼질 수) → { n 몇 번째 야채, k 종류, i 그 야채의 몇 번째 칼질, from 그 야채가 시작된 칼질 수 }
+function larder(seed, first = []) {
+  let s = seed % 2147483646 + 1, sum = 0; const list = [], from = [], rnd = () => (s = s * 16807 % 2147483647) / 2147483647, add = k => { list.push(k); from.push(sum); sum += VEG[k][1].length }; first.forEach(add);
+  return step => { while (sum <= step) { const bag = VEG.map((_, k) => [rnd(), k]).sort((a, b) => a[0] - b[0]).map(x => x[1]); if (bag[0] === list.at(-1)) bag.push(bag.shift()); bag.forEach(add) } let n = list.length - 1; while (from[n] > step) n--; return { n, k: list[n], i: step - from[n], from: from[n] } };
+}
+// ---------- 아이싱 그리기: 판마다 하나씩 고르는 본보기 [이름, 획들]. 점은 -1~1 이고 y 는 아래쪽이 +. 뒤로 갈수록 어렵다 ----------
+const ICING = (() => {
+  const arc = (x, y, a, b = a, p = 0, q = 360, n = 36) => [...Array(n + 1)].map((_, i) => { const r = (p + (q - p) * i / n) * Math.PI / 180; return [x + Math.cos(r) * a, y + Math.sin(r) * b] }), heart = [...Array(41)].map((_, i) => { const r = i / 40 * 2 * Math.PI; return [Math.sin(r) ** 3 * .95, -(13 * Math.cos(r) - 5 * Math.cos(2 * r) - 2 * Math.cos(3 * r) - Math.cos(4 * r)) / 17] }), both = l => [...l, ...l.map(s => s.map(([x, y]) => [-x, y]))];
+  return [
+    [['하트', [heart]], ['초승달', [[...arc(0, 0, .95, .95, 50, 310), ...arc(.58, 0, .73, .73, 272, 88)]]], ['물방울', [[[0, -.95], ...arc(0, .3, .62, .62, -28, 208), [0, -.95]]]], ['번개', [[[.25, -.95], [-.55, .12], [-.05, .12], [-.25, .95], [.55, -.22], [.05, -.22], [.25, -.95]]]]],
+    [['별', [[...Array(11)].map((_, i) => { const r = i * Math.PI / 5, k = i % 2 ? .4 : .98; return [Math.sin(r) * k, -Math.cos(r) * k] })]], ['물고기', [[...arc(-.2, 0, .72, .46, 28, 332), [.92, -.5], [.75, 0], [.92, .5], [.436, .216]], arc(-.55, -.1, .06)]], ['버섯', [[...arc(0, 0, .92, .85, 180, 360), [-.92, 0]], [[-.3, 0], [-.26, .85], [.26, .85], [.3, 0]]]], ['우산', [[...arc(0, 0, .92, .85, 180, 360), ...arc(.61, 0, .31, .18, 0, -180, 12), ...arc(0, 0, .31, .18, 0, -180, 12), ...arc(-.61, 0, .31, .18, 0, -180, 12)], [[0, 0], [0, .72], ...arc(.17, .72, .17, .2, 180, 0, 12)]]]],
+    [['집', [[[-.7, -.1], [-.7, .9], [.7, .9], [.7, -.1]], [[-.95, -.1], [0, -.92], [.95, -.1], [-.95, -.1]], [[-.2, .9], [-.2, .3], [.2, .3], [.2, .9]]]], ['고양이', [[...arc(0, .12, .8, .74, -48, 228), [-.72, -.9], [-.22, -.6], [.22, -.6], [.72, -.9], [.535, -.43]], ...both([arc(.3, 0, .08, .13), [[.25, .3], [.98, .2]], [[.25, .4], [.98, .5]]]), [[-.08, .24], [.08, .24], [0, .34], [-.08, .24]]]], ['꽃', [[...Array(61)].map((_, i) => { const r = i / 60 * 2 * Math.PI, k = .27 + .26 * Math.abs(Math.cos(r * 2.5)); return [Math.sin(r) * k, -.42 - Math.cos(r) * k] }), arc(0, -.42, .13), [[0, .02], [0, .95]], [[0, .7], [.25, .4], [.5, .4], [.35, .65], [0, .7]]]], ['눈사람', [arc(0, .42, .53), arc(0, -.45, .36), arc(-.13, -.52, .035), arc(.13, -.52, .035), arc(0, .25, .04), arc(0, .5, .04)]]],
+    [['햄스터', [arc(0, .1, .9, .8), ...both([arc(.62, -.62, .27, .27, -150, 60), arc(.33, -.05, .09, .11), arc(.4, .38, .22, .2)]), [[-.09, .16], [.09, .16], [0, .26], [-.09, .16]]]], ['나비', [...both([[[.05, -.15], [.35, -.75], [.8, -.85], [.95, -.45], [.7, -.05], [.05, .05]], [[.05, .1], [.6, .15], [.75, .5], [.5, .85], [.2, .6], [.05, .25]], [[0, -.35], [.12, -.7], [.25, -.9]]]), arc(0, 0, .06, .4)]], ['달팽이', [[...Array(61)].map((_, i) => { const r = i / 60 * 5 * Math.PI, k = .06 + .56 * i / 60; return [.22 + Math.cos(r + Math.PI) * k, .02 + Math.sin(r + Math.PI) * k] }), [[.95, .68], [-.6, .68], [-.92, .4], [-.9, 0], [-.62, .02], [-.5, .3], [-.3, .5]], [[-.88, 0], [-.98, -.45]], [[-.68, 0], [-.62, -.45]]]]]];
+})();
+// 그림 점수. d 는 휴대폰이 보낸 수들(x * 128 + y, 획이 끊기는 곳은 -1). 자리와 크기는 맞춰 주고, 본보기를 얼마나 덮었는지와 엉뚱한 곳에 얼마나 그렸는지를 같이 본다. at(본보기의 점) → 그림판(0~127)의 자리
+function inkScore(d, want) {
+  const S = []; let c = null; for (const v of d) if (v < 0) c = null; else { if (!c) S.push(c = []); c.push([v >> 7, v & 127]) }
+  const box = l => { const q = l.flat(), [a, b, e, f] = [0, 1].flatMap(k => { const z = q.map(p => p[k]); return [Math.min(...z), Math.max(...z)] }); return { x: (a + b) / 2, y: (e + f) / 2, s: Math.max(b - a, f - e) / 2 } }; if (!S.length) return { s: 0 }; const A = box(S), B = box(want); if (A.s < 6) return { s: 0 };
+  const walk = (l, o) => l.flatMap(s => { const q = s.map(([x, y]) => [(x - o.x) / o.s, (y - o.y) / o.s]), r = [q[0]]; for (let i = 1; i < q.length; i++) { const [x, y] = q[i - 1], X = q[i][0] - x, Y = q[i][1] - y, n = Math.ceil(Math.hypot(X, Y) / .05); for (let j = 1; j <= n; j++) r.push([x + X * j / n, y + Y * j / n]) } return r }), a = walk(S, A), b = walk(want, B);
+  const near = (p, q) => p.reduce((sum, [x, y]) => { let m = 9; for (const [X, Y] of q) m = Math.min(m, Math.hypot(x - X, y - Y)); return sum + Math.max(0, Math.min(1, 1 - (m - .05) / .2)) }, 0) / p.length; return { s: Math.round(100 * Math.sqrt(near(a, b) * near(b, a)) * Math.min(1, b.length * 1.5 / a.length)), at: ([x, y]) => [(x - B.x) / B.s * A.s + A.x, (y - B.y) / B.s * A.s + A.y] };
+}
+const heartAt = (u, a, b) => u < a ? {} : u > b ? { t: 1 } : (([x, y]) => ({ x: x * .8, y: y * .8, b: 1 }))(ICING[0][0][1][0][Math.round((u - a) / (b - a) * 40)]);   // 시범에서 하트를 그리는 손
 const mine = (q, solo) => Array.isArray(q) ? q[solo ? 0 : 1] : q;
-const padOf = (id, solo) => solo && GAMES[id].alone || GAMES[id].pad, lying = pad => !['tap', 'two', 'beat', 'shake', 'rub', 'pick'].includes(pad);   // lying: 두 손으로 잡아 휴대폰을 눕혀서 하는 조종
+const padOf = (id, solo) => solo && GAMES[id].alone || GAMES[id].pad, lying = pad => !['tap', 'two', 'beat', 'shake', 'rub', 'pick', 'swipe', 'nine', 'ink'].includes(pad);   // lying: 두 손으로 잡아 휴대폰을 눕혀서 하는 조종
 const cut = (q, T) => { T %= q.reduce((a, c) => a + c.sec, 0); let k = 0; while (T >= q[k].sec) T -= q[k++].sec; return [k, T] };   // 시범이 T초 지났을 때의 장면 번호와 그 장면에서 지난 시간
 function hand(pad) {                                               // 휴대폰을 쥔 손. show(조종) 으로 움직인다
   const d = h('div', 'hand'), thumb = c => `<g class="${c}"><path d="M-10 0a10 11 0 0 1 20 0q0 14 6 24l9 110h-50l9-110q6-10 6-24z" fill="#fff6df" stroke="#0c1f12" stroke-width="2.5"/><path d="M-5.5 -2a5.5 6 0 0 1 11 0v4a5.5 4 0 0 1-11 0z" fill="#f1cfae"/></g>`, hole = k => [(k % 3 - 1) * 54, k < 3 ? -20 : 22];
@@ -310,6 +373,9 @@ function hand(pad) {                                               // 휴대폰�
     rubpad: knob + '<rect x="14" y="-34" width="76" height="72" rx="12" fill="var(--c)" opacity=".85"/><path d="M26 -14l50 8-50 8 50 8-50 8" fill="none" stroke="#201500" stroke-width="4" opacity=".45"/>', rub: '<rect x="-78" y="-38" width="156" height="76" rx="12" fill="var(--c)" opacity=".85"/><path d="M-56 -18l112 12-112 12 112 12" fill="none" stroke="#201500" stroke-width="4" opacity=".45"/><circle class="p" r="30" fill="none" stroke="#fff6df" stroke-width="6" opacity="0"/>',
     pick: [0, 1, 2, 3, 4, 5].map(k => `<rect class="g${k + 1}" x="${hole(k)[0] - 23}" y="${hole(k)[1] - 17}" width="46" height="34" rx="6" fill="#ffffff22"/><text x="${hole(k)[0]}" y="${hole(k)[1] + 9}" font-size="26" text-anchor="middle" fill="#fff6df">${k + 1}</text>`).join('') };
   face.two = [[-46, 1, '왼쪽'], [46, 2, '오른쪽']].map(([x, k, t]) => `<circle class="g${k}" cx="${x}" cy="0" r="36" fill="#ffffff22"/><text x="${x}" y="7" font-size="21" text-anchor="middle" fill="#fff6df">${t}</text>`).join('');
+  face.swipe = '<g class="up" opacity="0"><path d="M-58 -7H26V-24L58 0 26 24V7H-58z" fill="var(--c)"/></g>';
+  face.nine = [0, 1, 2, 3].map(k => `<g transform="translate(${(k % 2 - .5) * 46},${(k >> 1) * 46 - 23})"><rect class="g${k + 1}" x="-20" y="-20" width="40" height="40" rx="6" fill="#ffffff22"/><path d="M9 -4a10 10 0 1 0 1 6M11 -10v7h-7" fill="none" stroke="#fff6df" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></g>`).join('');
+  face.ink = '<rect x="-46" y="-46" width="92" height="92" rx="9" fill="#5a3018" stroke="#dfa85f" stroke-width="4"/><path class="ln" fill="none" stroke="var(--c)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>'; let trail = '';
   face.beat = '<path class="up" d="M0 -44l24 26h-13v26h-22v-26h-13z" fill="#fff6df" opacity="0"/><circle class="k" cy="6" r="34" fill="var(--c)"/>';
   face.aim = face.tilt.replace(/<rect.*$/, '') + '<circle cx="0" cy="0" r="22" fill="var(--c)"/><circle class="p" r="27" fill="none" stroke="#fff6df" stroke-width="6" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90)"/>'; face.surf = face.tilt;
   d.innerHTML = `<svg viewBox="-130 -78 260 158" aria-hidden="true"><path class="s" d="M-122 -26q-10 26 0 52M122 -26q10 26 0 52" fill="none" stroke="#fff6df" stroke-width="5" stroke-linecap="round" opacity="0"/><g class="ph"><rect x="-106" y="-56" width="212" height="112" rx="15" fill="#050a06" stroke="#8a9a80" stroke-width="3"/><rect x="-97" y="-48" width="194" height="96" rx="8" fill="#1d4228"/>${face[pad]}${thumb('tl')}${thumb('tr')}</g></svg>`;
@@ -322,6 +388,9 @@ function hand(pad) {                                               // 휴대폰�
     else if (pad === 'shake') { const n = performance.now() / 1000; at('ph', 'transform', `translate(${Math.sin(n * 34) * 9 * t},${Math.sin(n * 34 + .6) * 4 * t}) rotate(${Math.sin(n * 34) * 7 * t}) scale(.8)`); at('s', 'opacity', t * .9); sides() }
     else if (pad === 'two') for (const k of [1, 2]) { const on = b && g === k, s = k < 2 ? -1 : 1; at('g' + k, 'fill', on ? 'var(--c)' : '#ffffff22'); at(k < 2 ? 'tl' : 'tr', 'transform', `translate(${s * (on ? 46 : 58)},${on ? 12 : 28}) rotate(${-s * 26}) scale(${on ? .94 : 1.04})`) }
     else if (pad === 'beat') { at('k', 'r', b ? 30 : 34); at('k', 'opacity', 1 - f * .5); at('up', 'opacity', Math.min(1, f * 3)); at('tl', 'transform', 'translate(-88,14) rotate(24)'); at('tr', 'transform', b ? `translate(6,${12 - f * 46}) rotate(-34) scale(.94)` : 'translate(26,28) rotate(-34) scale(1.04)') }
+    else if (pad === 'nine') { for (let k = 1; k < 5; k++) at('g' + k, 'fill', b && g === k ? 'var(--c)' : '#ffffff22'); const [X, Y] = g ? [((g - 1) % 2 - .5) * 46, (g > 2 ? 23 : -23)] : [40, 44]; gx += (X - gx) * .3; gy += (Y - gy) * .3; at('tl', 'transform', 'translate(-88,14) rotate(24)'); at('tr', 'transform', `translate(${gx + 6},${gy + 6}) rotate(-30) scale(${b ? .94 : 1.04})`) }
+    else if (pad === 'ink') { if (!b) { if (!t) trail = '' } else trail += `${trail ? 'L' : 'M'}${(x * 42).toFixed(1)} ${(y * 42).toFixed(1)}`; at('ln', 'd', trail || 'M0 0'); at('ln', 'opacity', trail ? 1 : 0); at('tl', 'transform', 'translate(-88,14) rotate(24)'); at('tr', 'transform', b ? `translate(${x * 42 + 4},${y * 42 + 6}) rotate(-34) scale(.94)` : 'translate(56,34) rotate(-34) scale(1.04)') }
+    else if (pad === 'swipe') { at('up', 'transform', `rotate(${t * 360}) scale(.8)`); at('up', 'opacity', b ? 1 : 0); at('tl', 'transform', 'translate(-88,14) rotate(24)'); at('tr', 'transform', b ? `translate(${x * 40 + 4},${y * 30 + 8}) rotate(-34) scale(.94)` : 'translate(26,28) rotate(-34) scale(1.04)') }
     else if (pad === 'tap') { at('k', 'r', b ? 32 : 36); at('p', 'opacity', b ? 1 : 0); at('tl', 'transform', 'translate(-88,14) rotate(24)'); at('tr', 'transform', b ? 'translate(6,4) rotate(-34) scale(.94)' : 'translate(26,24) rotate(-34) scale(1.04)') }
     else { const [X, Y] = g ? hole(g - 1) : [66, 46]; gx += (X - gx) * .2; gy += (Y - gy) * .2; for (let k = 1; k < 7; k++) at('g' + k, 'fill', k === g && Math.abs(gx - X) < 9 ? 'var(--c)' : '#ffffff22'); at('tl', 'transform', 'translate(-88,14) rotate(24)'); at('tr', 'transform', `translate(${gx + 8},${gy + 6}) rotate(-30)`) }
   }; d.show({}); return d;

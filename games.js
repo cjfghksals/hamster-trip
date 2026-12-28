@@ -2,7 +2,7 @@
 // make(ctx) → { step(dt), left, over, score(i) 화면 점수, text(i) 결과표 글, val(i) 순위를 매기는 값, cue(이름) 시범에서 사건 일으키기 }.  ctx = { S 무대, L 선수들, say(글), buzz(i, ms), time, demo 시범이면 저절로 일어나는 사건을 끈다 }
 import * as THREE from 'three';
 import { R, TOP } from './stage.js';
-import { sfx } from './sfx.js'; import { MAKE2, SCENE2 } from './games2.js'; import { MAKE3, SCENE3 } from './games3.js'; import { MAKE4, SCENE4 } from './games4.js'; import { MAKE5, SCENE5 } from './games5.js'; import { MAKE6, SCENE6 } from './games6.js'; import { MAKE7, SCENE7 } from './games7.js';
+import { sfx } from './sfx.js'; import { MAKE2, SCENE2 } from './games2.js'; import { MAKE3, SCENE3 } from './games3.js'; import { MAKE4, SCENE4 } from './games4.js'; import { MAKE5, SCENE5 } from './games5.js'; import { MAKE6, SCENE6 } from './games6.js'; import { MAKE7, SCENE7 } from './games7.js'; import { MAKE8, SCENE8 } from './games8.js'; import { MAKE9, SCENE9 } from './games9.js'; import { MAKE10, SCENE10 } from './games10.js';
 export const V = (x, y, z) => new THREE.Vector3(x, y, z), clamp = (x, a = -1, b = 1) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t, rnd = (a = 1, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a), turnTo = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
 export const drop = (S, g) => { S.scene.remove(g); g.traverse(o => { o.geometry?.dispose(); [o.material].flat().forEach(m => m?.dispose()) }) };   // 판마다 만든 물건을 그래픽 메모리에서 지운다
 export function acornMesh() {
@@ -85,11 +85,11 @@ export function bowl({ S, L, say, buzz, time, demo }) {
   const val = i => P[i].dead ? P[i].dead - 1000 : P[i].seeds;
   return { step, P, cue(k) { if (k === 'root') nextRoot = t; else nextWind = t }, get left() { return Math.max(0, time - t) }, get over() { const on = P.filter(p => !p.dead).length; return t >= time || !on || on === 1 && n > 1 && t > Math.max(...P.map(p => p.dead)) + 3 }, score: i => P[i].dead ? 0 : P[i].seeds, text: i => P[i].dead ? `${P[i].dead | 0}초` : `${P[i].seeds}알`, val, stop() { P.forEach(p => { p.dish.removeFromParent(); p.ball.material.map.dispose(); p.l.h.group.scale.setScalar(1); p.l.h.group.rotation.set(0, 0, 0) }); bowlG.dispose(); wood.dispose(); drop(S, own); S.speed = 0; S.gust.value.set(0, 0) } };
 }
-export const MAKE = { push, bowl, ...MAKE2, ...MAKE3, ...MAKE4, ...MAKE5, ...MAKE6, ...MAKE7 };
+export const MAKE = { push, bowl, ...MAKE2, ...MAKE3, ...MAKE4, ...MAKE5, ...MAKE6, ...MAKE7, ...MAKE8, ...MAKE9, ...MAKE10 };
 
 // ==================== 시작 전 시범: 진짜 게임을 대본(net.js 의 GAMES.demo)대로 돌린다 ====================
 export const toward = (p, x, z, k = 1) => { const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz) || 1, m = k * Math.min(1, d); p.l.input.x = dx / d * m; p.l.input.y = dz / d * m };
-const SCENE = { ...SCENE2, ...SCENE3, ...SCENE4, ...SCENE5, ...SCENE6, ...SCENE7,                                                  // A 가 조종법을 보여 주는 햄스터, B 와 C 는 상대역
+const SCENE = { ...SCENE2, ...SCENE3, ...SCENE4, ...SCENE5, ...SCENE6, ...SCENE7, ...SCENE8, ...SCENE9, ...SCENE10,                                                  // A 가 조종법을 보여 주는 햄스터, B 와 C 는 상대역
   push([A, B, C], k, u, cue, first) {
     if (first) { Object.assign(A, { x: -.6, z: 1.3, a: Math.PI / 2 }); Object.assign(B, { x: 2.9, z: 1.3, a: -Math.PI / 2 }); Object.assign(C, { x: -2.6, z: -1.6, a: .9 }) }
     if (B.out && k < 4) B.out = 1.5; const I = C.l.input; I.b = 0; I.x = I.y = 0;

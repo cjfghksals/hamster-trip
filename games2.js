@@ -14,7 +14,7 @@ export const M4 = new THREE.Matrix4(), Q4 = new THREE.Quaternion(), E3 = new THR
 export const swarm = (own, g, m, n) => { const o = new THREE.InstancedMesh(g, m, n); o.frustumCulled = false; o.castShadow = true; own.add(o); return o };
 
 // ==================== 뛰고 들이받는 판의 공통 바탕 ====================
-// o = { y 바닥 높이, low 이보다 낮으면 떨어진 것, start(i) → [x, z], on(x, z) 디딜 곳이 있나, keep(p) 울타리, top 빠르기, grip 클수록 덜 미끄럽다, fast(p) 빠르기 배수, dash 들이받기를 쓰나,
+// o = { y 바닥 높이, low 이보다 낮으면 떨어진 것, start(i) → [x, z], on(x, z) 디딜 곳이 있나, keep(p) 울타리, top 빠르기, grip 클수록 덜 미끄럽다, air 공중에서 방향이 바뀌는 정도, fast(p) 빠르기 배수, dash 들이받기를 쓰나,
 //       brain(p, dt) 컴퓨터 햄스터의 조종, hit(a, b, 세기) a가 b를 들이받음, touch(a, b) 스침, fall(p) 떨어짐, back 돌아오는 데 걸리는 초 }
 export const round = r => p => { const d = rad(p); if (d > r) { const x = p.x / d, z = p.z / d, v = p.vx * x + p.vz * z; p.x = x * r; p.z = z * r; if (v > 0) { p.vx -= x * v; p.vz -= z * v } } };
 export function arena({ S, L, buzz }, o) {
@@ -30,7 +30,7 @@ export function arena({ S, L, buzz }, o) {
       const I = p.l.bot ? o.brain(p, dt) : p.l.input, air = p.y > o.y + .03, float = p.safe > 1.3; p.stun = Math.max(0, p.stun - dt); p.dash = Math.max(0, p.dash - dt); if (!air && float) { p.safe = 1.1; S.puff(V(p.x, o.y, p.z), 10); sfx('land') } if (p.safe <= 1.3) p.safe = Math.max(0, p.safe - dt);
       const can = p.stun <= 0 && !float && !p.gone, m = Math.hypot(I.x, I.y), hold = !!(o.dash && I.b && can && !air); if (hold) p.ch = Math.min(1.5, p.ch + dt * 1.25);
       if (p.hold && !I.b && can && p.ch > 0) { const k = Math.min(1, p.ch); if (m > .25) p.a = Math.atan2(I.x, I.y); p.pow = k; p.dash = .2 + k * .16; p.vx = Math.sin(p.a) * (6 + 5.4 * k); p.vz = Math.cos(p.a) * (6 + 5.4 * k); sfx('dash'); S.puff(V(p.x, o.y, p.z), 8 + k * 10, { v: 1.5, add: V(-p.vx * .15, 0, -p.vz * .15) }) } if (!hold) p.ch = 0; else if (!p.hold) sfx('charge'); p.hold = hold;
-      if (!p.dash) { const top = (p.hold ? 1.3 : o.top) * (o.fast?.(p) ?? 1), k = 1 - Math.exp(-dt * (air ? .9 : p.stun > 0 ? 3.2 : o.grip)); p.vx += ((can ? I.x * top : 0) - p.vx) * k; p.vz += ((can ? I.y * top : 0) - p.vz) * k; if (m > .15 && can) p.a = turnTo(p.a, Math.atan2(I.x, I.y), 1 - Math.exp(-dt * 11)) }
+      if (!p.dash) { const top = (p.hold ? 1.3 : o.top) * (o.fast?.(p) ?? 1), k = 1 - Math.exp(-dt * (p.stun > 0 && !air ? 3.2 : air ? o.air ?? .9 : o.grip)); p.vx += ((can ? I.x * top : 0) - p.vx) * k; p.vz += ((can ? I.y * top : 0) - p.vz) * k; if (m > .15 && can) p.a = turnTo(p.a, Math.atan2(I.x, I.y), 1 - Math.exp(-dt * 11)) }
       p.x += p.vx * dt; p.z += p.vz * dt; if (!p.gone) o.keep?.(p); const on = !p.gone && (o.on?.(p.x, p.z) ?? true); p.vy -= (float ? 2 : 15) * dt; if (float) p.vy = Math.max(p.vy, -3.4); p.y += p.vy * dt; if (on && p.y < o.y && p.y > o.y - .6) { if (p.vy < -3.5) sfx('land', .6); p.y = o.y; p.vy = 0 } if (p.gone || !on && p.y < o.y - .15) p.rot += dt * 9;
       if (p.y < o.low) { p.out = o.back ?? 1.4; S.puff(V(p.x, o.low + .15, p.z), 26, { c: [.5, .62, .25], v: 3, up: 4, s: .3, g: 7, life: .9 }); sfx('ko'); S.shake(.2); buzz(p.i, 350); o.fall?.(p) }
     }
