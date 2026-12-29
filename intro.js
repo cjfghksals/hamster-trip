@@ -103,6 +103,12 @@ const dolly = (t, L) => { let i = 0; while (i < L.length - 2 && t > L[i + 1][0])
 const PULL = 16, drop = (t, at, H) => { let d = t - at; if (d < 0) { const u = d + Math.sqrt(2 * H / PULL); return u < 0 ? H : H - PULL * u * u / 2 } for (let h = Math.min(.9, H * .16); h > .02; h *= .25) { const T = 2 * Math.sqrt(2 * h / PULL); if (d < T) return h - PULL * (d - T / 2) ** 2 / 2; d -= T } return 0 };
 const div = (c, p, t = '') => { const e = document.createElement('div'); e.className = c; e.textContent = t; p.append(e); return e }, breath = () => new Promise(r => setTimeout(r));
 const home = l => { const h = l.h; h.lids?.forEach(e => e.visible = false); h.group.rotation.order = 'XYZ'; h.group.rotation.set(0, 0, 0); h.group.scale.setScalar(1); h.group.visible = false; h.cheeks = 0; h.rider.group.visible = true; h.rider.arm.forEach(a => a.rotation.set(0, 0, 0)) };
+// 인트로가 햄스터에 붙인 것(눈꺼풀, 안대)을 뗀다
+const tidy = l => { home(l); l.h.dress(true); l.h.rider.mask?.removeFromParent(); l.h.rider.mask = null; l.h.lids?.forEach(e => e.removeFromParent()); l.h.lids = null };
+// 장면의 물건을 그래픽 메모리에서 지운다
+const clear = shots => { for (const o of new Set(shots.map(q => q.own))) { o.traverse(m => { m.geometry?.dispose(); for (const x of [m.material].flat()) { x?.map?.dispose(); x?.dispose?.() } }); o.removeFromParent() } shots.forEach(q => q.off?.()) };
+// 글꼴은 글자 묶음마다 파일이 따로라, 쓸 글자를 미리 받아 두어야 말풍선이 뜰 때 끊기지 않는다
+const wordsOf = shots => shots.flatMap(q => [...(q.sub || []).map(a => a[1]), ...(q.talk || []).map(a => a[2]), ...(q.names || []).flatMap(a => [a[2], a[3]]), ...(q.title || []).slice(1, 3)]).join(''), fonts = words => document.fonts.load(`40px ${FONT}`, words).catch(() => {});
 // make: 장면을 만드는 함수들. 한 장면씩 만들고 미리 한 번 그려서, 도는 동안에는 끊기지 않게 한다
 const PACE = 1.12;                                                 // 이야기 속도. 장면의 초는 1배일 때의 값이다
 export async function makeFilm({ S, crew, make, wait = '', ...more }) {
@@ -119,13 +125,12 @@ export async function makeFilm({ S, crew, make, wait = '', ...more }) {
     votes(n, all) { const s = all ? `휴대폰에서 건너뛰기 ${n}/${all}` : ''; if (votes.textContent !== s) votes.textContent = s },
     step(dt) { if (F.over || !F.ready) return; dt *= PACE; t += dt; while (t >= shots[i].sec) { t -= shots[i].sec; if (++i >= shots.length) return F.stop(); enter(shots[i]) } const q = shots[i]; while (q.cues && cue < q.cues.length && t >= q.cues[cue][0]) q.cues[cue++][1](); look(q, dt) },
     seek(n, at, dt = 1 / 60) { i = n; t = 0; enter(shots[n]); while (t < at) { const q = shots[n]; while (q.cues && cue < q.cues.length && t >= q.cues[cue][0]) q.cues[cue++][1](); look(q, dt); S.frame(dt); t += dt } },   // 시험: n 번 장면의 at 초로 간다
-    stop() { if (F.over) return; F.over = stop = true; crew.forEach(l => { home(l); l.h.dress(true); l.h.rider.mask?.removeFromParent(); l.h.rider.mask = null; l.h.lids?.forEach(e => e.removeFromParent()); l.h.lids = null }); for (const o of new Set(shots.map(q => q.own))) { o.traverse(m => { m.geometry?.dispose(); for (const x of [m.material].flat()) { x?.map?.dispose(); x?.dispose?.() } }); o.removeFromParent() } shots.forEach(q => q.off?.()); S.set('stump'); S.cam.fov = 30; S.cam.updateProjectionMatrix(); box.remove(); F.done() },
+    stop() { if (F.over) return; F.over = stop = true; crew.forEach(tidy); clear(shots); S.set('stump'); S.cam.fov = 30; S.cam.updateProjectionMatrix(); box.remove(); F.done() },
   }); F.end = new Promise(r => F.done = r); F.shots = shots; more.onFilm?.(F);
   for (const f of make) { await breath(); if (stop) return F; const L = [f(ctx)].flat(); L.forEach(q => { q.own.visible = false; S.scene.add(q.own) }); shots.push(...L) }
-  // 글꼴은 글자 묶음마다 파일이 따로라, 쓸 글자를 미리 받아 두어야 말풍선이 뜰 때 끊기지 않는다
-  const words = shots.flatMap(q => [...(q.sub || []).map(a => a[1]), ...(q.talk || []).map(a => a[2]), ...(q.names || []).flatMap(a => [a[2], a[3]]), ...(q.title || []).slice(1, 3)]).join(''); await Promise.race([document.fonts.load(`40px ${FONT}`, words), new Promise(r => setTimeout(r, 4000))]).catch(() => {});
+  const words = wordsOf(shots); await Promise.race([fonts(words), new Promise(r => setTimeout(r, 4000))]);
   for (const q of shots) { await breath(); if (stop) return F; enter(q); t = q.sec * .6; look(q, 0); live.forEach(o => { o.e.hidden = false }); sub.textContent = words; box.append(veil); await new Promise(r => { requestAnimationFrame(() => requestAnimationFrame(r)); setTimeout(r, 200) }); const was = []; for (const g of [q.own, S.place?.group, ...crew.map(l => l.h.group)]) g?.traverse(o => { if (o.isLight) return; was.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false }); S.frame(0, true); was.forEach(([o, v, c]) => { o.visible = v; o.frustumCulled = c }) }   // 숨은 것과 화면 밖의 것까지 그려 두어야 처음 나올 때 끊기지 않는다
-  t = 0; sub.textContent = ''; enter(shots[0]); look(shots[0], 0); await new Promise(r => setTimeout(r, 400)); if (stop) return F; F.ready = true; veil.classList.add('off'); return F;
+  t = 0; sub.textContent = ''; enter(shots[0]); look(shots[0], 0); await new Promise(r => setTimeout(r, 120)); if (stop) return F; F.ready = true; veil.classList.add('off'); return F;
 }
 
 // ==================== 밤의 방: 새벽 2시, 충전 완료 ====================
@@ -315,3 +320,5 @@ export const morning = ctx => {
   };
 };
 export const ENDING = [depart, morning];
+// 대기실에서 미리 차려 보는 장면들(ready.js). 장면마다 { views: 무대에 올리는 함수들, stop }
+export const rehearse = [...INTRO, ...ENDING].map(f => ctx => { const { S, crew } = ctx, L = [f(ctx)].flat(); L.forEach(q => S.scene.add(q.own)); fonts(wordsOf(L)); return { views: L.map(q => () => { const t = q.sec * .6; S.set(q.place); L.forEach(x => x.own.visible = x.own === q.own); crew.forEach(home); q.on?.(); q.run(t, 0); const [p, to] = q.cam(t); S.goal.p.copy(p); S.goal.t.copy(to) }), stop() { crew.forEach(tidy); clear(L) } } });
